@@ -1,0 +1,18 @@
+node_modules/
+.next/
+out/
+.env*
+!.env.example
+*.tsbuildinfo
+playwright-report/
+test-results/
+.vercel/
+
+.playwright-cli/
+output/playwright/
+
+.next-e2e/
+
+# Unreleased character artwork and local deployment preparation
+design-private/
+docs/assets/dragon-art-prompt.md

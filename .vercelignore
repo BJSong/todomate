@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-e2e
+.git
+.env*
+!.env.example
+design-private
+docs
+tests
+output
+test-results
+playwright-report
+.playwright-cli
+*.tsbuildinfo

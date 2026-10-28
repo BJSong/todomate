@@ -1,0 +1,1011 @@
+/* Playmore-inspired visual language; all product behaviour stays unchanged. */
+:root {
+  --paper: #faf9f2;
+  --ink: #17181f;
+  --green: #17181f;
+  --teal: #17181f;
+  --muted: #616777;
+  --line: #dadbd8;
+  --copper: #4e5464;
+  --highlight: #ffdf32;
+  --soft-yellow: #fff6bc;
+}
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: Arial, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  background-image: radial-gradient(#dadbd4 0.8px, transparent 0.8px);
+  background-size: 22px 22px;
+}
+.journal-shell {
+  max-width: 1360px;
+  padding: 0 48px;
+  background: transparent;
+}
+.journal-header {
+  min-height: 92px;
+  border-bottom: 1px solid #d9dad6;
+  background: #fff;
+  margin: 0 -48px;
+  padding: 0 48px;
+}
+.journal-brand {
+  gap: 12px;
+}
+.journal-brand strong {
+  font-family: inherit;
+  font-size: 27px;
+  font-weight: 850;
+  letter-spacing: -1.2px;
+}
+.journal-brand > span {
+  border: 0;
+  padding-left: 14px;
+  line-height: 1.65;
+  letter-spacing: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+.journal-brand-mark {
+  display: grid;
+  place-items: center;
+  width: 37px;
+  height: 42px;
+  flex-shrink: 0;
+  background: var(--highlight);
+  border: 2px solid var(--ink);
+  border-radius: 55% 55% 40% 40%;
+  font-size: 0;
+  transform: rotate(-9deg);
+  box-shadow: 3px 3px 0 var(--ink);
+}
+.journal-header nav {
+  gap: 26px;
+  font-size: 14px;
+  font-weight: 700;
+}
+.journal-header nav a:last-child {
+  border: 1.5px solid var(--ink);
+  border-radius: 30px;
+  padding: 0 20px;
+  min-height: 44px;
+  background: #fff;
+}
+.journal-header nav a:hover {
+  color: #17181f;
+  text-decoration: underline;
+  text-underline-offset: 5px;
+}
+.journal-layout {
+  gap: 50px;
+  padding: 48px 0;
+}
+.journal-heading {
+  margin-bottom: 32px;
+}
+.journal-heading h1 {
+  font-size: 43px;
+  line-height: 1.3;
+  font-weight: 850;
+  letter-spacing: -2px;
+}
+.journal-heading mark,
+.heading mark {
+  background: linear-gradient(
+    transparent 57%,
+    var(--highlight) 57%,
+    var(--highlight) 94%,
+    transparent 94%
+  );
+  color: inherit;
+  padding: 0 3px;
+}
+.journal-kicker {
+  font-size: 13px;
+  letter-spacing: 0.3px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+}
+.journal-kicker:before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #a49b5c;
+}
+.journal-count {
+  font-size: 13px;
+  font-weight: 600;
+}
+.journal-count strong {
+  font-family: inherit;
+  font-size: 34px;
+  font-weight: 850;
+  letter-spacing: -1px;
+}
+.journal-time {
+  border-right: 0;
+  padding-top: 25px;
+}
+.journal-time strong {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -1.3px;
+}
+.journal-time > span {
+  font-size: 13px;
+}
+.journal-time em {
+  display: inline-flex;
+  background: var(--highlight);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 800;
+  border: 1px solid var(--ink);
+  border-radius: 20px;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+.journal-block {
+  grid-template-columns: 94px minmax(0, 1fr);
+  padding-bottom: 34px;
+}
+.journal-items,
+.journal-block.current .journal-items {
+  border-top: 0;
+  padding: 0 0 0 13px;
+}
+.journal-items h2 {
+  font-size: 14px;
+  letter-spacing: 0;
+  font-weight: 700;
+  margin: 0 0 15px;
+}
+.journal-task {
+  background: #fff;
+  border: 1.5px solid var(--ink);
+  border-radius: 17px;
+  padding: 16px 20px;
+  box-shadow: 4px 4px 0 var(--ink);
+  margin-bottom: 17px;
+  gap: 14px;
+  transition:
+    box-shadow 0.15s,
+    background 0.15s;
+}
+.journal-task:last-child {
+  border-bottom: 1.5px solid var(--ink);
+}
+.journal-block.current .journal-task:not(.done) {
+  background: #fffef8;
+}
+.journal-task-copy > strong {
+  font-size: 24px;
+  font-weight: 800;
+  letter-spacing: -0.8px;
+}
+.journal-task-copy > p {
+  font-size: 13px;
+  font-weight: 500;
+}
+.journal-check {
+  border: 1.5px solid #a8adba;
+  color: var(--ink);
+  width: 27px;
+  height: 27px;
+}
+.journal-task.done .journal-check {
+  border: 1.5px solid var(--ink);
+  background: var(--highlight);
+  font-size: 20px;
+  font-weight: 800;
+}
+.journal-start,
+.journal-primary {
+  border-radius: 999px;
+  background: var(--ink);
+  color: #fff;
+  border: 1.5px solid var(--ink);
+  box-shadow: 3px 4px 0 var(--highlight);
+  font-size: 17px;
+  font-weight: 750;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.journal-start:not(:disabled):hover,
+.journal-primary:not(:disabled):hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 6px 0 var(--highlight);
+}
+.journal-start:not(:disabled):active,
+.journal-primary:not(:disabled):active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--highlight);
+}
+.journal-seal {
+  border: 1.5px solid var(--ink);
+  background: var(--highlight);
+  color: var(--ink);
+  border-radius: 8px;
+  box-shadow: 2px 2px 0 var(--ink);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0;
+  transform: rotate(-4deg);
+  padding: 10px;
+}
+.journal-secondary {
+  border: 1.5px solid var(--ink);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 999px;
+  font-weight: 650;
+}
+.journal-secondary:hover {
+  background: var(--soft-yellow);
+}
+.journal-link {
+  color: var(--ink);
+  font-weight: 700;
+  text-underline-offset: 5px;
+}
+.journal-link:hover {
+  text-decoration: underline;
+}
+.active-banner {
+  background: var(--soft-yellow);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  border-left-width: 1.5px;
+  border-radius: 14px;
+  box-shadow: 3px 3px 0 var(--ink);
+  font-weight: 700;
+}
+.dragon-nest {
+  align-self: start;
+  background: #fff;
+  border: 1.5px solid var(--ink);
+  border-radius: 24px;
+  padding: 25px 26px;
+  box-shadow: 6px 6px 0 var(--ink);
+  margin-top: 14px;
+  transform: rotate(1deg);
+}
+.nest-top {
+  border-bottom: 1px solid var(--line);
+  font-weight: 700;
+  font-size: 12px;
+  padding-bottom: 16px;
+}
+.nest-top > span:last-child {
+  color: var(--ink);
+  background: var(--soft-yellow);
+  border-radius: 20px;
+  padding: 4px 9px;
+  font-size: 11px;
+}
+.dragon-nest h2 {
+  font-family: inherit;
+  font-size: 29px;
+  font-weight: 850;
+  letter-spacing: -1.1px;
+  margin: 25px 0 10px;
+}
+.dragon-nest > p {
+  font-size: 14px;
+  line-height: 1.8;
+}
+.dragon-egg {
+  mix-blend-mode: normal;
+}
+.nest-note {
+  border-top: 1px solid var(--line);
+  font-weight: 600;
+}
+.dragon-nest > .journal-muted {
+  font-size: 12px;
+  display: block;
+}
+.journal-empty {
+  padding: 40px 24px;
+  background: #fff;
+  border: 1.5px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 4px 4px 0 var(--ink);
+}
+.journal-empty h2 {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.9px;
+}
+.journal-footer {
+  font-weight: 500;
+  color: var(--muted);
+  border-top: 1px solid #cfd1cc;
+}
+.journal-reflection button {
+  border: 1px solid var(--ink);
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  font-weight: 600;
+}
+.journal-reflection button[aria-pressed="true"] {
+  background: var(--highlight);
+}
+.parent-journal {
+  margin-top: 40px;
+}
+.parent-section h2 {
+  font-weight: 800;
+  letter-spacing: -0.7px;
+}
+.week-tabs {
+  border: 1.5px solid var(--ink);
+  border-radius: 16px;
+  overflow: hidden;
+  background: #fff;
+}
+.week-tabs button {
+  border-bottom: 0;
+  position: relative;
+  font-weight: 800;
+}
+.week-tabs button[aria-selected="true"] {
+  background: var(--ink);
+  color: #fff;
+}
+.week-tabs button[aria-selected="true"]:after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  height: 4px;
+  left: 25%;
+  right: 25%;
+  background: var(--highlight);
+}
+.block-editor {
+  background: #fff;
+  border: 1.5px solid var(--ink);
+  border-radius: 17px;
+}
+.block-editor legend {
+  color: var(--ink);
+  font-weight: 700;
+  background: var(--highlight);
+  border: 1px solid var(--ink);
+  border-radius: 20px;
+  padding: 6px 14px;
+  font-size: 12px;
+}
+.parent-journal input:not([type="checkbox"]),
+.parent-journal select {
+  background: #fff;
+  border: 1.5px solid #a6abb5;
+  border-radius: 9px;
+}
+.parent-journal input[type="checkbox"] {
+  accent-color: #17181f;
+}
+.editor-icon {
+  color: var(--ink);
+  font-weight: 650;
+}
+.publish-panel {
+  border-top: 1.5px solid var(--ink);
+}
+.publish-panel strong {
+  font-size: 17px;
+  font-weight: 800;
+}
+.editor-message {
+  color: #275344;
+}
+.parent-record {
+  background: #fff;
+  padding: 18px 15px;
+  border-bottom: 1px solid var(--line);
+}
+.status-mark.done {
+  background: var(--highlight);
+  color: var(--ink);
+}
+.status-mark.working {
+  background: var(--soft-yellow);
+  color: var(--ink);
+}
+/* Focus removes the patterned playground and stays low stimulation. */
+body:has(.flight-focus),
+body:has(.flight-focus) .journal-shell {
+  background: #17191e;
+  background-image: none;
+  color: #f3f2e9;
+}
+body:has(.flight-focus) .journal-header {
+  background: #17191e;
+  border-color: #454851;
+}
+body:has(.flight-focus) .journal-header nav a:last-child {
+  background: transparent;
+  border-color: #767a87;
+}
+body:has(.flight-focus) .journal-header nav a {
+  color: #d5d7e1;
+}
+body:has(.flight-focus) .journal-brand-mark {
+  background: #ffdf32;
+}
+.flight-focus h1 {
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.flight-dial {
+  background: conic-gradient(#e5cf6c var(--progress), #3d414b 0);
+}
+.flight-dial > div {
+  background: #17191e;
+}
+.flight-focus .journal-primary {
+  background: #f8f6ea;
+  color: #17191e;
+  border-color: #f8f6ea;
+  box-shadow: none;
+}
+.flight-focus .journal-primary:disabled {
+  background: transparent;
+  border-color: #777c8c;
+  color: #c3c7d2;
+  box-shadow: none;
+}
+.flight-focus .journal-muted,
+.flight-focus .journal-kicker,
+.focus-status {
+  color: #bdc2ce;
+}
+.flight-focus .journal-kicker:before {
+  background: #c9bf83;
+}
+.focus-actions button {
+  color: #d0d4de;
+}
+.flight-dial span {
+  color: #bdc2ce;
+}
+.flight-dial strong {
+  font-weight: 600;
+}
+.flight-focus .journal-primary:hover {
+  transform: none;
+}
+/* The existing weekend picker gets the same controls, without changing its rules. */
+.workspace .primary {
+  border-radius: 999px;
+  background: #17181f;
+  box-shadow: 3px 4px 0 var(--highlight);
+}
+.workspace .activity-card {
+  border: 1.5px solid var(--ink);
+  background: #fff;
+  border-radius: 16px;
+}
+.workspace .activity-card.selected {
+  background: var(--soft-yellow);
+  border: 2px solid var(--ink);
+}
+.workspace .task-row {
+  background: #fff;
+  border: 1.5px solid var(--ink);
+  box-shadow: 3px 3px 0 var(--ink);
+  border-radius: 16px;
+}
+.workspace .task-row.finished:disabled {
+  background: #fffbed;
+}
+.slot-picker button.current {
+  background: var(--soft-yellow);
+  border-color: var(--ink);
+}
+@media (max-width: 950px) {
+  .journal-shell {
+    padding: 0 25px;
+  }
+  .journal-header {
+    margin: 0 -25px;
+    padding: 0 25px;
+    min-height: 86px;
+  }
+  .journal-brand strong {
+    font-size: 24px;
+  }
+  .journal-layout {
+    gap: 28px;
+    padding: 32px 0;
+  }
+  .journal-heading h1 {
+    font-size: 37px;
+  }
+  .dragon-nest {
+    padding: 24px;
+    max-width: 560px;
+    transform: none;
+  }
+  .dragon-nest .nest-top {
+    border-bottom: 1px solid var(--line);
+  }
+  .dragon-nest h2 {
+    margin-top: 22px;
+  }
+  .journal-items {
+    padding-left: 10px;
+  }
+}
+@media (max-width: 520px) {
+  .journal-shell {
+    padding: 0 20px;
+  }
+  .journal-header {
+    margin: 0 -20px;
+    padding: 12px 20px;
+    gap: 12px;
+    min-height: 86px;
+  }
+  .journal-brand {
+    gap: 10px;
+  }
+  .journal-brand strong {
+    font-size: 20px;
+    letter-spacing: -0.8px;
+    line-height: 1.05;
+    max-width: 100px;
+  }
+  .journal-brand-mark {
+    width: 27px;
+    height: 32px;
+    box-shadow: 2px 2px 0 #17181f;
+  }
+  .journal-header nav {
+    gap: 12px;
+    font-size: 11px;
+  }
+  .journal-header nav a:last-child {
+    padding: 0 10px;
+    min-height: 42px;
+  }
+  .journal-header nav a:first-child {
+    display: none;
+  }
+  .journal-heading h1 {
+    font-size: 32px;
+  }
+  .journal-heading {
+    margin-bottom: 26px;
+  }
+  .journal-task {
+    padding: 16px 13px;
+    gap: 10px;
+    border-radius: 14px;
+    box-shadow: 3px 3px 0 var(--ink);
+  }
+  .journal-items,
+  .journal-block.current .journal-items {
+    padding-left: 0;
+  }
+  .journal-task-copy {
+    min-width: 120px;
+  }
+  .journal-task-copy > strong {
+    font-size: 20px;
+  }
+  .journal-start {
+    font-size: 15px;
+    padding: 14px 17px;
+  }
+  .journal-seal {
+    padding: 9px;
+    font-size: 11px;
+    min-height: 48px;
+  }
+  .journal-time {
+    padding-top: 6px;
+    padding-bottom: 18px;
+  }
+  .journal-time em {
+    margin-top: 0;
+  }
+  .journal-count strong {
+    font-size: 28px;
+  }
+  .journal-count {
+    font-size: 11px;
+  }
+  .journal-block {
+    grid-template-columns: 1fr;
+  }
+  .dragon-nest {
+    margin-right: 5px;
+  }
+  .journal-empty {
+    padding: 30px 20px;
+  }
+  .journal-empty h2 {
+    font-size: 23px;
+  }
+  .block-editor {
+    padding: 15px;
+  }
+  .journal-kicker {
+    font-size: 12px;
+  }
+  .journal-brand > span {
+    display: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .journal-start,
+  .journal-primary,
+  .journal-task {
+    transition: none;
+  }
+  .journal-start:not(:disabled):hover,
+  .journal-primary:not(:disabled):hover,
+  .journal-start:not(:disabled):active,
+  .journal-primary:not(:disabled):active {
+    transform: none;
+  }
+}
+/* Public prototype uses the same visual treatment as the application. */
+.review {
+  font-weight: 650;
+}
+.review .switches button {
+  border-radius: 999px;
+  font-weight: 700;
+}
+.review .switches button[aria-pressed="true"] {
+  background: #17181f;
+  color: #fff;
+}
+.folio {
+  max-width: 1360px;
+  margin: 0 auto 35px;
+  padding: 0 48px 28px;
+  background: transparent;
+  box-shadow: none;
+}
+.folio header {
+  background: #fff;
+  margin: 0 -48px;
+  padding: 22px 48px;
+  border-bottom: 1px solid #d9dad6;
+  min-height: 92px;
+}
+.folio .brand b {
+  font-family: inherit;
+  font-size: 27px;
+  font-weight: 850;
+  letter-spacing: -1.2px;
+  text-transform: lowercase;
+}
+.folio .brand:before {
+  content: "";
+  display: block;
+  width: 32px;
+  height: 39px;
+  border: 2px solid #17181f;
+  border-radius: 55% 55% 40% 40%;
+  background: var(--highlight);
+  transform: rotate(-9deg);
+  box-shadow: 3px 3px 0 #17181f;
+}
+.folio .brand span {
+  letter-spacing: 0;
+  border: 0;
+  font-size: 12px;
+}
+.folio .parent {
+  font-weight: 700;
+  padding: 0 19px;
+  min-height: 44px;
+  border: 1.5px solid #17181f;
+  border-radius: 999px;
+  background: #fff;
+  color: #17181f;
+}
+.folio .layout {
+  padding-top: 45px;
+  gap: 50px;
+}
+.folio .heading h1 {
+  font-size: 43px;
+  letter-spacing: -2px;
+  font-weight: 850;
+}
+.folio .eyebrow {
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.folio .counter strong {
+  font-family: inherit;
+  font-weight: 850;
+  font-size: 34px;
+}
+.folio .time strong {
+  font-weight: 800;
+  letter-spacing: -1.3px;
+}
+.folio .time {
+  border-right: 0;
+  padding-top: 25px;
+}
+.folio .time em {
+  display: inline-flex;
+  background: var(--highlight);
+  color: #17181f;
+  border: 1px solid #17181f;
+  padding: 5px 10px;
+  border-radius: 20px;
+  white-space: nowrap;
+  font-weight: 800;
+}
+.folio .items,
+.folio .current .items {
+  border-top: 0;
+  padding: 0 0 0 13px;
+}
+.folio .items h2 {
+  font-weight: 700;
+  margin: 0 0 15px;
+}
+.folio .task {
+  border: 1.5px solid #17181f;
+  background: #fff;
+  border-radius: 17px;
+  padding: 16px 20px;
+  box-shadow: 4px 4px 0 #17181f;
+  margin-bottom: 17px;
+  gap: 14px;
+}
+.folio .task:last-child {
+  border-bottom: 1.5px solid #17181f;
+}
+.folio .task-copy strong {
+  font-weight: 800;
+  font-size: 24px;
+  letter-spacing: -0.8px;
+}
+.folio .task.done .check {
+  border: 1.5px solid #17181f;
+  background: var(--highlight);
+  font-weight: 800;
+  font-size: 20px;
+}
+.folio .start {
+  border: 1.5px solid #17181f;
+  background: #17181f;
+  color: #fff;
+  border-radius: 999px;
+  box-shadow: 3px 4px 0 var(--highlight);
+  font-size: 17px;
+  font-weight: 750;
+  transition:
+    transform 0.15s,
+    box-shadow 0.15s;
+}
+.folio .start:hover {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 6px 0 var(--highlight);
+}
+.folio .start:active {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0 var(--highlight);
+}
+.folio .seal {
+  border: 1.5px solid #17181f;
+  background: var(--highlight);
+  color: #17181f;
+  border-radius: 8px;
+  box-shadow: 2px 2px 0 #17181f;
+  letter-spacing: 0;
+  font-weight: 800;
+}
+.folio .nest {
+  align-self: start;
+  background: #fff;
+  border: 1.5px solid #17181f;
+  box-shadow: 6px 6px 0 #17181f;
+  border-radius: 24px;
+  padding: 25px 26px;
+  margin-top: 14px;
+  transform: rotate(1deg);
+}
+.folio .nest-title {
+  font-weight: 700;
+  font-size: 12px;
+  align-items: center;
+}
+.folio #stage-number {
+  background: var(--soft-yellow);
+  border-radius: 20px;
+  padding: 4px 9px;
+  font-size: 11px;
+  letter-spacing: 0;
+  color: #17181f;
+}
+.folio .stage-name {
+  font-family: inherit;
+  font-size: 29px;
+  font-weight: 850;
+  letter-spacing: -1.1px;
+}
+.folio .nest p {
+  font-size: 14px;
+}
+.folio .portrait {
+  mix-blend-mode: normal;
+}
+.folio .foot {
+  margin-top: 35px;
+  font-weight: 500;
+}
+.folio.focus {
+  background: #17191e;
+  color: #f3f2e9;
+}
+.folio.focus header {
+  background: #17191e;
+  border-color: #454851;
+}
+.folio.focus .parent {
+  background: transparent;
+  border-color: #767a87;
+  color: #d5d7e1;
+}
+.folio.focus .brand span {
+  color: #bdc2ce;
+}
+.folio.focus .focus-screen h1 {
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+.folio.focus .dial {
+  background: conic-gradient(#e5cf6c 0 40%, #3d414b 40%);
+}
+.folio.focus .dial > div {
+  background: #17191e;
+}
+.folio.focus .digits {
+  font-weight: 600;
+}
+.folio.focus .finish {
+  border-radius: 999px;
+  border-color: #777c8c;
+  color: #c3c7d2;
+}
+.folio.focus .aux button {
+  color: #d0d4de;
+}
+.folio.focus .hint,
+.folio.focus .eyebrow {
+  color: #bdc2ce;
+}
+@media (max-width: 850px) {
+  .folio {
+    margin: 0;
+    padding: 0 25px 25px;
+  }
+  .folio header {
+    margin: 0 -25px;
+    padding: 20px 25px;
+  }
+  .folio .layout {
+    gap: 28px;
+    padding-top: 32px;
+  }
+  .folio .heading h1 {
+    font-size: 37px;
+  }
+  .folio .brand b {
+    font-size: 24px;
+  }
+  .folio .nest {
+    transform: none;
+    margin-right: 6px;
+  }
+  .folio .task-copy strong {
+    font-size: 22px;
+  }
+}
+@media (max-width: 520px) {
+  .folio {
+    padding: 0 20px 25px;
+  }
+  .folio header {
+    margin: 0 -20px;
+    padding: 15px 20px;
+    min-height: 86px;
+    gap: 15px;
+  }
+  .folio .brand {
+    gap: 10px;
+  }
+  .folio .brand b {
+    font-size: 20px;
+    letter-spacing: -0.8px;
+    max-width: 100px;
+    line-height: 1.1;
+  }
+  .folio .brand:before {
+    width: 26px;
+    height: 32px;
+    box-shadow: 2px 2px 0 #17181f;
+    flex-shrink: 0;
+  }
+  .folio .parent {
+    font-size: 11px;
+    padding: 0 10px;
+    white-space: nowrap;
+  }
+  .folio .heading h1 {
+    font-size: 32px;
+  }
+  .folio .time-block {
+    grid-template-columns: 1fr;
+  }
+  .folio .time {
+    padding: 7px 0 18px;
+    display: flex;
+    gap: 12px;
+    align-items: center;
+  }
+  .folio .time small {
+    margin: 0;
+  }
+  .folio .time em {
+    margin: 0 0 0 auto;
+  }
+  .folio .items,
+  .folio .current .items {
+    padding-left: 0;
+  }
+  .folio .task {
+    padding: 16px 13px;
+    gap: 10px;
+    box-shadow: 3px 3px 0 #17181f;
+  }
+  .folio .task-copy strong {
+    font-size: 20px;
+  }
+  .folio .start {
+    font-size: 15px;
+    padding: 14px 17px;
+  }
+  .folio .seal {
+    font-size: 11px;
+    padding: 8px;
+  }
+  .folio .brand span {
+    display: none;
+  }
+  .folio .nest {
+    padding: 24px;
+  }
+  .folio .foot {
+    font-size: 11px;
+    gap: 15px;
+  }
+  .folio .counter {
+    font-size: 12px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .folio .start {
+    transition: none;
+  }
+  .folio .start:hover,
+  .folio .start:active {
+    transform: none;
+  }
+}
