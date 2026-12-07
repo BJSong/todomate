@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { FullscreenButton } from "./fullscreen-button";
 import { saveActivity, deleteActivity } from "@/data/local/weekly";
 import {
   COLORS,
@@ -102,6 +103,7 @@ export function WeeklyParent() {
         </Link>
         <h1>부모 설정</h1>
         <span className="local-label">이 기기에 저장돼요</span>
+        <FullscreenButton onError={data.setError} />
       </header>
       <div className="parent-workspace">
         <section className="activity-library" aria-labelledby="library-title">

@@ -9,6 +9,7 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 import { operatingDate } from "@/domain/plan";
+import { FullscreenButton } from "./fullscreen-button";
 import {
   activeTime,
   addDays,
@@ -412,9 +413,12 @@ export function WeeklyBoard() {
               </button>
             )}
           </div>
-          <Link className="parent-link" href="/parent">
-            <span aria-hidden="true">⚙</span> 부모 설정
-          </Link>
+          <div className="planner-actions">
+            <FullscreenButton onError={data.setError} />
+            <Link className="parent-link" href="/parent">
+              <span aria-hidden="true">⚙</span> 부모 설정
+            </Link>
+          </div>
         </header>
         <div
           ref={splitRef}

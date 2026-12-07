@@ -211,6 +211,9 @@ test("seven columns, compact equal blocks, full-height gauge and parent layout a
   ]) {
     await page.setViewportSize(size);
     await expect(page.locator(".weekday-heading")).toHaveCount(7);
+    await expect(
+      page.getByRole("button", { name: "전체 화면", exact: true }),
+    ).toBeInViewport();
     const headingBoxes = await page
       .locator(".weekday-heading")
       .evaluateAll((elements) =>
@@ -525,4 +528,88 @@ test("selected timers expand, reset requires confirmation, and reset blocks can 
     page.getByRole("region", { name: "화요일 할 일" }),
   ).toContainText("독서");
   await expect(math).toHaveClass(/state-running/);
+});
+
+test("fullscreen toggles, follows external exits and remains available in parent settings", async ({
+  page,
+}) => {
+  await page.goto("/tablet");
+  const enter = () =>
+    page.getByRole("button", { name: "전체 화면", exact: true });
+  await expect(enter()).toBeEnabled();
+  await enter().click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.fullscreenElement === document.documentElement,
+      ),
+    )
+    .toBe(true);
+  await expect(
+    page.getByRole("button", { name: "전체 화면 종료", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".weekday-heading")).toHaveCount(7);
+  expect(
+    await page
+      .locator(".weekly-app")
+      .evaluate(
+        (el) =>
+          Math.round(el.getBoundingClientRect().height) === window.innerHeight,
+      ),
+  ).toBe(true);
+  await page
+    .getByRole("button", { name: "전체 화면 종료", exact: true })
+    .click();
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement === null))
+    .toBe(true);
+  await expect(enter()).toHaveAttribute("aria-pressed", "false");
+  await enter().click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.fullscreenElement === document.documentElement,
+      ),
+    )
+    .toBe(true);
+  await page.evaluate(() => document.exitFullscreen());
+  await expect(enter()).toHaveAttribute("aria-pressed", "false");
+  await enter().click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.fullscreenElement === document.documentElement,
+      ),
+    )
+    .toBe(true);
+  await page.getByRole("link", { name: "부모 설정", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "부모 설정", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "전체 화면 종료", exact: true })
+    .click();
+  await expect(enter()).toHaveAttribute("aria-pressed", "false");
+});
+
+test("fullscreen denial shows a recoverable message", async ({ page }) => {
+  await page.goto("/tablet");
+  const enter = page.getByRole("button", { name: "전체 화면", exact: true });
+  await expect(enter).toBeEnabled();
+  await page.evaluate(() => {
+    document.documentElement.requestFullscreen = async () => {
+      throw new DOMException("Denied", "NotAllowedError");
+    };
+  });
+  await enter.click();
+  await expect(
+    page
+      .getByRole("alert")
+      .filter({ hasText: "전체 화면으로 전환하지 못했어요" }),
+  ).toContainText("전체 화면으로 전환하지 못했어요");
+  await expect(enter).toBeEnabled();
+  await expect(enter).toHaveAttribute("aria-pressed", "false");
+  await expect
+    .poll(() => page.evaluate(() => document.fullscreenElement === null))
+    .toBe(true);
 });
