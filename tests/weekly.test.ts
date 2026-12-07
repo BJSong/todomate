@@ -200,20 +200,18 @@ it("rolls back placement and quota if the event journal cannot be saved", async 
 it("upgrades v3 without modifying legacy plans, tasks, outbox or profile", async () => {
   const name = crypto.randomUUID();
   const old = new Dexie(name);
-  old
-    .version(3)
-    .stores({
-      profiles: "id",
-      plans: "id,childId,date",
-      tasks: "id,planId,status",
-      events: "id,taskId,seq",
-      outbox: "eventId,state,deviceSeq",
-      meta: "key",
-      templates: "id,role",
-      rules: "id",
-      timetableDrafts: "id",
-      timetableVersions: "id,childId,effectiveFrom,revision",
-    });
+  old.version(3).stores({
+    profiles: "id",
+    plans: "id,childId,date",
+    tasks: "id,planId,status",
+    events: "id,taskId,seq",
+    outbox: "eventId,state,deviceSeq",
+    meta: "key",
+    templates: "id,role",
+    rules: "id",
+    timetableDrafts: "id",
+    timetableVersions: "id,childId,effectiveFrom,revision",
+  });
   await old.table("profiles").put({ id: "demo-child", dragonName: "보존" });
   await old
     .table("plans")
@@ -228,4 +226,53 @@ it("upgrades v3 without modifying legacy plans, tasks, outbox or profile", async
   expect((await db.plans.get("legacy"))?.mode).toBe("TIMETABLE");
   expect(await db.outbox.count()).toBe(1);
   expect(await db.weeklyBlocks.count()).toBe(0);
+});
+
+it("reset clears execution only and restores movement without changing the reserved count", async () => {
+  const db = setup();
+  const item = await activity(db);
+  const block = await placeBlock(item.id, "2026-12-07", 0, db, monday);
+  await commandBlock(block.id, "START", db, monday);
+  await commandBlock(block.id, "RESET", db, monday + 90000);
+  expect(await db.weeklyBlocks.get(block.id)).toMatchObject({
+    state: "PLANNED",
+    activeMs: 0,
+    runningSince: null,
+    startedAt: null,
+    completedAt: null,
+    date: "2026-12-07",
+  });
+  expect(
+    remaining(item, await db.weeklyBlocks.toArray(), currentWeek(monday)),
+  ).toBe(2);
+  await moveBlock(block.id, "2026-12-08", 0, db, monday + 91000);
+  expect((await db.weeklyBlocks.get(block.id))?.date).toBe("2026-12-08");
+});
+it("resetting a paused block leaves the other running block intact and rejects completed records", async () => {
+  const db = setup();
+  const item = await activity(db);
+  const a = await placeBlock(item.id, "2026-12-07", 0, db, monday);
+  const b = await placeBlock(item.id, "2026-12-07", 1, db, monday);
+  await commandBlock(a.id, "START", db, monday);
+  await commandBlock(b.id, "START", db, monday + 10000);
+  await commandBlock(a.id, "RESET", db, monday + 20000);
+  expect((await db.weeklyBlocks.get(b.id))?.state).toBe("RUNNING");
+  await commandBlock(b.id, "COMPLETE", db, monday + 30000);
+  await expect(commandBlock(b.id, "RESET", db, monday + 31000)).rejects.toThrow(
+    "진행 중",
+  );
+  expect((await db.weeklyBlocks.get(b.id))?.activeMs).toBe(20000);
+});
+it("reset rolls back when its event cannot be saved", async () => {
+  const db = setup();
+  const item = await activity(db);
+  const block = await placeBlock(item.id, "2026-12-07", 0, db, monday);
+  await commandBlock(block.id, "START", db, monday);
+  db.outbox.hook("creating", () => {
+    throw new Error("disk full");
+  });
+  await expect(
+    commandBlock(block.id, "RESET", db, monday + 10000),
+  ).rejects.toThrow("disk full");
+  expect((await db.weeklyBlocks.get(block.id))?.state).toBe("RUNNING");
 });

@@ -13,6 +13,7 @@ import {
   activeTime,
   addDays,
   blockHeight,
+  supplyBlockHeight,
   clock,
   currentWeek,
   progress,
@@ -22,7 +23,12 @@ import {
   type WeeklyBlock,
 } from "@/domain/weekly";
 import { commandBlock, moveBlock, placeBlock } from "@/data/local/weekly";
-import { Feedback, useWeeklyData, WeeklyLoading } from "./weekly-shared";
+import {
+  ConfirmDialog,
+  Feedback,
+  useWeeklyData,
+  WeeklyLoading,
+} from "./weekly-shared";
 
 type DragItem =
   | { activity: WeeklyActivity; block?: never }
@@ -47,6 +53,9 @@ export function WeeklyBoard() {
   const [picker, setPicker] = useState<DragItem | null>(null);
   const [trayRatio, setTrayRatio] = useState<number | null>(null);
   const [automaticRatio, setAutomaticRatio] = useState(1 / 3);
+  const [focusedId, setFocusedId] = useState<string | null | undefined>();
+  const [resetId, setResetId] = useState<string | null>(null);
+  const lastOpenRatio = useRef<number | null>(null);
   const [undoId, setUndoId] = useState<string | null>(null);
   const [announcement, setAnnouncement] = useState("");
   const pickerRef = useRef<HTMLDialogElement>(null);
@@ -61,8 +70,14 @@ export function WeeklyBoard() {
   } | null>(null);
   const cleanupRef = useRef<(() => void) | null>(null);
   const ignoreClick = useRef(false);
+  const resizeMoved = useRef(false);
   const resizingCleanup = useRef<(() => void) | null>(null);
   const ratio = trayRatio ?? automaticRatio;
+  const trayCollapsed = ratio === 0;
+  const expandedId =
+    focusedId === undefined
+      ? data.blocks.find((b) => b.state === "RUNNING")?.id
+      : focusedId;
   const dragging = drag !== null;
   const today = data.now ? operatingDate(data.now) : "";
   const isCurrent = data.now > 0 && data.week === currentWeek(data.now);
@@ -71,8 +86,15 @@ export function WeeklyBoard() {
   useEffect(() => {
     const frame = requestAnimationFrame(() => {
       try {
-        const stored = Number(localStorage.getItem("weekly-tray-ratio"));
-        if (stored >= 1 / 3 && stored <= 0.5) setTrayRatio(stored);
+        const raw = localStorage.getItem("weekly-tray-ratio");
+        const stored = Number(raw);
+        const open = Number(localStorage.getItem("weekly-tray-open-ratio"));
+        if (open >= 1 / 3 && open <= 0.5) lastOpenRatio.current = open;
+        if (
+          raw !== null &&
+          (stored === 0 || (stored >= 1 / 3 && stored <= 0.5))
+        )
+          setTrayRatio(stored);
       } catch {
         /* Layout preferences are optional; IndexedDB remains authoritative. */
       }
@@ -90,15 +112,13 @@ export function WeeklyBoard() {
       if (!rect) return;
       const columns = Math.max(1, Math.floor((rect.width - 32) / 144));
       const rows = Math.ceil(data.activities.length / columns);
-      const rowHeight =
-        Math.max(100, ...data.activities.map((a) => blockHeight(a.minutes))) +
-        12;
+      const rowHeight = supplyBlockHeight() + 8;
       setAutomaticRatio(
         Math.max(
           1 / 3,
           Math.min(
             0.5,
-            (90 + Math.max(1, rows) * rowHeight) /
+            (60 + Math.max(1, rows) * rowHeight) /
               Math.max(1, rect.height - 24),
           ),
         ),
@@ -263,22 +283,39 @@ export function WeeklyBoard() {
     document.addEventListener("keydown", keydown);
     document.addEventListener("touchmove", preventTouch, { passive: false });
   }
+  function changeTray(next: number | null) {
+    if (next === 0 && ratio > 0) lastOpenRatio.current = ratio;
+    if (next !== null && next > 0) lastOpenRatio.current = next;
+    setTrayRatio(next);
+    try {
+      if (next === null) localStorage.removeItem("weekly-tray-ratio");
+      else localStorage.setItem("weekly-tray-ratio", String(next));
+      if (lastOpenRatio.current)
+        localStorage.setItem(
+          "weekly-tray-open-ratio",
+          String(lastOpenRatio.current),
+        );
+    } catch {
+      /* Layout preferences are optional. */
+    }
+  }
+  function toggleTray() {
+    changeTray(trayCollapsed ? (lastOpenRatio.current ?? automaticRatio) : 0);
+  }
   function resize(e: ReactPointerEvent) {
+    resizeMoved.current = false;
     e.preventDefault();
     const rect = splitRef.current?.getBoundingClientRect();
     if (!rect) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    (
+      (e.target as HTMLElement).closest("button") ?? e.currentTarget
+    ).setPointerCapture(e.pointerId);
+    const startY = e.clientY;
     const update = (event: PointerEvent) => {
-      const next = Math.max(
-        1 / 3,
-        Math.min(0.5, (rect.bottom - event.clientY) / rect.height),
-      );
-      setTrayRatio(next);
-      try {
-        localStorage.setItem("weekly-tray-ratio", String(next));
-      } catch {
-        /* Optional preference. */
-      }
+      if (Math.abs(event.clientY - startY) <= 6) return;
+      resizeMoved.current = true;
+      const raw = (rect.bottom - event.clientY) / rect.height;
+      changeTray(raw < 0.12 ? 0 : Math.max(1 / 3, Math.min(0.5, raw)));
     };
     const stop = () => {
       document.removeEventListener("pointermove", update);
@@ -293,15 +330,25 @@ export function WeeklyBoard() {
   }
   async function perform(
     block: WeeklyBlock,
-    command: "START" | "PAUSE" | "COMPLETE" | "UNDO",
+    command: "START" | "PAUSE" | "COMPLETE" | "UNDO" | "RESET",
   ) {
     if (data.busy) return;
     const ok = await data.act(() => commandBlock(block.id, command));
     if (ok && command === "COMPLETE") {
+      setFocusedId(null);
       setUndoId(block.id);
       setAnnouncement(`${block.name} 완료!`);
     }
-    if (ok && command === "UNDO") setUndoId(null);
+    if (ok && command === "UNDO") {
+      setUndoId(null);
+      setFocusedId(block.id);
+    }
+    if (ok && command === "RESET") {
+      setFocusedId(null);
+      setResetId(null);
+    }
+    if (ok && command === "START") setFocusedId(block.id);
+    return ok;
   }
   function clickBlock(block: WeeklyBlock) {
     if (ignoreClick.current) {
@@ -315,10 +362,14 @@ export function WeeklyBoard() {
       block.state === "MISSED"
     )
       return;
-    if (block.state !== "RUNNING") void perform(block, "START");
+    setFocusedId(block.id);
+    if (block.state === "PLANNED") void perform(block, "START");
   }
   if (!data.ready) return <WeeklyLoading error={data.error} />;
   const days = weekDays(data.week);
+  const resetBlock = data.blocks.find(
+    (b) => b.id === resetId && ["RUNNING", "PAUSED"].includes(b.state),
+  );
   const undoBlock = data.blocks.find(
     (b) =>
       b.id === undoId &&
@@ -367,25 +418,39 @@ export function WeeklyBoard() {
         </header>
         <div
           ref={splitRef}
-          className="planner-split"
+          className={`planner-split ${trayCollapsed ? "tray-is-collapsed" : ""}`}
           style={{ "--tray-ratio": ratio } as CSSProperties}
         >
           <section className="week-board" aria-label="주간 할 일 보드">
             <div className="weekday-headings">
-              {days.map((day, i) => (
-                <div
-                  className={`weekday-heading ${day === today ? "is-today" : ""}`}
-                  key={day}
-                >
-                  <div>
-                    <strong>{labels[i]}</strong>
-                    {day === today && <span className="today-label">오늘</span>}
+              {days.map((day, i) => {
+                const dayProgress = progress(data.blocks, day);
+                return (
+                  <div
+                    className={`weekday-heading ${day === today ? "is-today" : ""}`}
+                    key={day}
+                  >
+                    <div>
+                      <strong>{labels[i]}</strong>
+                      {day === today && (
+                        <span className="today-label">오늘</span>
+                      )}
+                    </div>
+                    <div className="weekday-meta">
+                      <span className="weekday-date">
+                        {Number(day.slice(5, 7))}월 {Number(day.slice(8))}일
+                      </span>
+                      <span
+                        className="day-duration"
+                        aria-label={`${labels[i]}요일 완료 ${dayProgress.completed}분 / 계획 ${dayProgress.total}분`}
+                        title={`완료 ${dayProgress.completed}분 / 계획 ${dayProgress.total}분`}
+                      >
+                        {dayProgress.completed}분/{dayProgress.total}분
+                      </span>
+                    </div>
                   </div>
-                  <span>
-                    {Number(day.slice(5, 7))}월 {Number(day.slice(8))}일
-                  </span>
-                </div>
-              ))}
+                );
+              })}
             </div>
             <div className="board-scroll" ref={boardRef}>
               <div className="weekday-columns">
@@ -411,8 +476,8 @@ export function WeeklyBoard() {
                               className="drop-placeholder"
                               style={{
                                 height: blockHeight(
-                                  drag.item.activity?.minutes ??
-                                    drag.item.block!.minutes,
+                                  drag!.item.activity?.minutes ??
+                                    drag!.item.block!.minutes,
                                 ),
                               }}
                             />
@@ -422,6 +487,8 @@ export function WeeklyBoard() {
                             now={data.now}
                             busy={data.busy}
                             canStart={isCurrent && day === today}
+                            expanded={expandedId === block.id}
+                            onReset={() => setResetId(block.id)}
                             canMove={isCurrent && day >= today}
                             onClick={() => clickBlock(block)}
                             onPointerDown={(e) => beginDrag(e, { block })}
@@ -437,8 +504,8 @@ export function WeeklyBoard() {
                           className="drop-placeholder"
                           style={{
                             height: blockHeight(
-                              drag.item.activity?.minutes ??
-                                drag.item.block!.minutes,
+                              drag!.item.activity?.minutes ??
+                                drag!.item.block!.minutes,
                             ),
                           }}
                         />
@@ -466,36 +533,49 @@ export function WeeklyBoard() {
             role="separator"
             aria-label="블록 보관함 높이 조절"
             aria-orientation="horizontal"
-            aria-valuemin={33}
+            aria-valuemin={0}
             aria-valuemax={50}
             aria-valuenow={Math.round(ratio * 100)}
             tabIndex={0}
+            data-tray-drop
             onPointerDown={resize}
             onKeyDown={(e) => {
-              if (!["ArrowUp", "ArrowDown", "Home"].includes(e.key)) return;
+              if (e.target !== e.currentTarget) return;
+              if (
+                !["ArrowUp", "ArrowDown", "Home", "End", "Enter", " "].includes(
+                  e.key,
+                )
+              )
+                return;
               e.preventDefault();
-              const next =
-                e.key === "Home"
-                  ? null
-                  : Math.max(
-                      1 / 3,
-                      Math.min(
-                        0.5,
-                        ratio + (e.key === "ArrowUp" ? 0.02 : -0.02),
-                      ),
-                    );
-              setTrayRatio(next);
-              try {
-                if (next === null) localStorage.removeItem("weekly-tray-ratio");
-                else localStorage.setItem("weekly-tray-ratio", String(next));
-              } catch {
-                /* Optional preference. */
-              }
+              if (e.key === "Home") changeTray(null);
+              else if (e.key === "End") changeTray(0);
+              else if (["Enter", " "].includes(e.key)) toggleTray();
+              else if (e.key === "ArrowUp")
+                changeTray(
+                  trayCollapsed
+                    ? (lastOpenRatio.current ?? automaticRatio)
+                    : Math.min(0.5, ratio + 0.02),
+                );
+              else changeTray(ratio <= 1 / 3 + 0.02 ? 0 : ratio - 0.02);
             }}
           >
             <span />
+            <button
+              className="tray-toggle"
+              onClick={() => {
+                if (!resizeMoved.current) toggleTray();
+                resizeMoved.current = false;
+              }}
+              aria-expanded={!trayCollapsed}
+              aria-controls="weekly-task-tray"
+            >
+              {trayCollapsed ? "할 일 보관함 열기 ▴" : "보관함 접기 ▾"}
+            </button>
           </div>
           <section
+            id="weekly-task-tray"
+            hidden={trayCollapsed}
             className={`task-tray ${drag?.drop?.date === null ? "return-highlight" : ""}`}
             ref={trayRef}
             data-tray-drop
@@ -503,24 +583,8 @@ export function WeeklyBoard() {
           >
             <header className="tray-header">
               <h2>{isCurrent ? "이번 주 할 일" : "지난주 기록"}</h2>
-              <span>
-                {drag?.item.block
-                  ? "이곳에 놓으면 횟수가 돌아와요"
-                  : isCurrent
-                    ? "길게 눌러 요일에 놓아요"
-                    : "지난 기록은 변경되지 않아요"}
-              </span>
               {trayRatio !== null && (
-                <button
-                  onClick={() => {
-                    setTrayRatio(null);
-                    try {
-                      localStorage.removeItem("weekly-tray-ratio");
-                    } catch {}
-                  }}
-                >
-                  높이 자동
-                </button>
+                <button onClick={() => changeTray(null)}>높이 자동</button>
               )}
             </header>
             <div className="tray-grid">
@@ -534,10 +598,27 @@ export function WeeklyBoard() {
                       style={
                         {
                           "--block-color": activity.color,
-                          minHeight: blockHeight(activity.minutes),
+                          height: supplyBlockHeight(),
                         } as CSSProperties
                       }
                       onPointerDown={(e) => beginDrag(e, { activity })}
+                      role="button"
+                      tabIndex={left > 0 ? 0 : -1}
+                      aria-label={`${activity.name} 요일에 놓기`}
+                      aria-disabled={left <= 0 || data.busy}
+                      onClick={() => {
+                        if (ignoreClick.current) {
+                          ignoreClick.current = false;
+                          return;
+                        }
+                        if (left > 0 && !data.busy) setPicker({ activity });
+                      }}
+                      onKeyDown={(e) => {
+                        if (["Enter", " "].includes(e.key)) {
+                          e.preventDefault();
+                          if (left > 0 && !data.busy) setPicker({ activity });
+                        }
+                      }}
                     >
                       <span
                         className={`count-badge ${left < 0 ? "over" : ""}`}
@@ -551,24 +632,6 @@ export function WeeklyBoard() {
                       <span className="block-minutes">
                         {activity.minutes}분
                       </span>
-                      <button
-                        className="place-button"
-                        aria-label={`${activity.name} 요일에 놓기`}
-                        disabled={left <= 0 || data.busy}
-                        onClick={() => {
-                          if (ignoreClick.current) {
-                            ignoreClick.current = false;
-                            return;
-                          }
-                          setPicker({ activity });
-                        }}
-                      >
-                        {left < 0
-                          ? "초과 배치"
-                          : left === 0
-                            ? "모두 배치했어요"
-                            : "요일에 놓기"}
-                      </button>
                     </div>
                   );
                 })}
@@ -606,9 +669,7 @@ export function WeeklyBoard() {
             {
               "--block-color": (drag.item.activity ?? drag.item.block).color,
               width: drag.width,
-              minHeight: blockHeight(
-                (drag.item.activity ?? drag.item.block).minutes,
-              ),
+              height: supplyBlockHeight(),
               left: drag.x - drag.width / 2,
               top: drag.y - 42,
             } as CSSProperties
@@ -685,6 +746,22 @@ export function WeeklyBoard() {
           </button>
         </div>
       )}
+      {resetBlock && (
+        <ConfirmDialog
+          title="시작 전으로 되돌릴까요?"
+          action="시작 취소"
+          destructive
+          cancel={() => setResetId(null)}
+          confirm={() => {
+            if (!data.busy) void perform(resetBlock, "RESET");
+          }}
+        >
+          <p>
+            누적 수행시간 {clock(activeTime(resetBlock, data.now))}을 지워요.
+          </p>
+          <p>요일 배치와 주간 횟수는 그대로 유지됩니다.</p>
+        </ConfirmDialog>
+      )}
       <Feedback error={data.error} dismiss={() => data.setError("")} />
       <span className="sr-only" role="status" aria-live="polite">
         {announcement}
@@ -699,35 +776,43 @@ function Block({
   busy,
   canStart,
   canMove,
+  expanded,
   onClick,
   onPointerDown,
   onCommand,
   onMove,
+  onReset,
 }: {
   block: WeeklyBlock;
   now: number;
   busy: boolean;
   canStart: boolean;
   canMove: boolean;
+  expanded: boolean;
   onClick: () => void;
   onPointerDown: (e: ReactPointerEvent) => void;
-  onCommand: (command: "PAUSE" | "COMPLETE") => void;
+  onCommand: (command: "START" | "PAUSE" | "COMPLETE") => void;
   onMove: () => void;
+  onReset: () => void;
 }) {
   const duration = activeTime(block, now);
   const difference = Math.floor(duration / 1000) * 1000 - block.minutes * 60000;
   const overtime = difference > 0 && block.startedAt !== null;
   const interactive = canStart && !["DONE", "MISSED"].includes(block.state);
+  const active = ["RUNNING", "PAUSED"].includes(block.state);
+  const height = Math.max(
+    expanded ? 128 : overtime ? 64 : 48,
+    blockHeight(block.minutes),
+  );
   return (
     <article
       data-block-id={block.id}
-      className={`placed-block state-${block.state.toLowerCase()}`}
+      className={`placed-block state-${block.state.toLowerCase()} ${overtime ? "has-overtime" : ""} ${expanded ? "is-expanded" : "is-compact"}`}
       aria-label={`${block.name} ${block.minutes}분 ${block.state === "DONE" ? "완료" : block.state === "RUNNING" ? "진행 중" : block.state === "PAUSED" ? "정지" : block.state === "MISSED" ? "미완료" : "시작 전"}`}
-      style={{ "--block-color": block.color } as CSSProperties}
+      style={{ "--block-color": block.color, height } as CSSProperties}
     >
       <div
         className="task-block block-body"
-        style={{ minHeight: blockHeight(block.minutes) }}
         onPointerDown={onPointerDown}
         onClick={onClick}
       >
@@ -735,26 +820,17 @@ function Block({
           <button
             className="block-start-hit"
             disabled={busy}
-            aria-label={`${block.name} ${block.state === "PAUSED" ? "이어 하기" : "시작"}`}
+            aria-expanded={expanded}
+            aria-label={`${block.name} ${block.state === "PLANNED" ? "시작" : "타이머 펼치기"}`}
           />
         )}
-        <div className="block-topline">
-          {block.state === "DONE" ? (
-            <span className="block-state">✓ 완료</span>
-          ) : block.state === "RUNNING" ? (
-            <span className="block-state running-state">
-              <i /> 진행 중
+        <div className="block-title-row">
+          {block.state === "DONE" && (
+            <span className="completion-seal">
+              <ControlIcon kind="check" />
             </span>
-          ) : block.state === "PAUSED" ? (
-            <span className="block-state">잠시 멈춤</span>
-          ) : block.state === "MISSED" ? (
-            <span className="block-state">미완료</span>
-          ) : (
-            <span />
           )}
-          {block.startedAt !== null && (
-            <span className="goal-inline">{block.minutes}분</span>
-          )}
+          <strong title={block.name}>{block.name}</strong>
           {block.state === "PLANNED" && canMove && (
             <button
               className="move-block"
@@ -768,35 +844,61 @@ function Block({
               ⋯
             </button>
           )}
-        </div>
-        <strong title={block.name}>{block.name}</strong>
-        {block.startedAt === null && (
-          <span className="block-minutes">{block.minutes}분</span>
-        )}
-        {block.startedAt !== null && (
-          <span className="block-clock" aria-label="누적 수행시간">
-            {clock(duration)}
-          </span>
-        )}
-        {block.state === "DONE" && difference < 0 && (
-          <span className="saved-time" aria-label="세이브 시간">
-            −{clock(-difference)}
-          </span>
-        )}
-        {canStart && ["RUNNING", "PAUSED"].includes(block.state) && (
-          <div className="timer-actions">
-            {block.state === "RUNNING" && (
+          {interactive && expanded && active && (
+            <details
+              className="block-options"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <summary aria-label={`${block.name} 더 보기`}>⋯</summary>
               <button
                 disabled={busy}
-                aria-label={`${block.name} 정지`}
                 onClick={(e) => {
                   e.stopPropagation();
-                  onCommand("PAUSE");
+                  onReset();
                 }}
               >
-                Ⅱ
+                시작 취소
               </button>
-            )}
+            </details>
+          )}
+        </div>
+        <div className="block-metrics">
+          {block.startedAt === null ? (
+            <span className="block-minutes">{block.minutes}분</span>
+          ) : (
+            <>
+              <span className="block-clock" aria-label="누적 수행시간">
+                {clock(duration)}
+              </span>
+              {block.state !== "DONE" && (
+                <span className="goal-inline">/ {block.minutes}분</span>
+              )}
+            </>
+          )}
+          {block.state === "MISSED" && (
+            <span className="missed-label">미완료</span>
+          )}
+          {block.state === "DONE" && difference < 0 && (
+            <span className="saved-time" aria-label="세이브 시간">
+              −{clock(-difference)}
+            </span>
+          )}
+        </div>
+        {expanded && interactive && active && (
+          <div className="timer-actions">
+            <button
+              className={`transport-button ${block.state === "RUNNING" ? "is-playing" : ""}`}
+              disabled={busy}
+              aria-label={`${block.name} ${block.state === "RUNNING" ? "일시정지" : "이어 하기"}`}
+              onClick={(e) => {
+                e.stopPropagation();
+                onCommand(block.state === "RUNNING" ? "PAUSE" : "START");
+              }}
+            >
+              <ControlIcon
+                kind={block.state === "RUNNING" ? "pause" : "play"}
+              />
+            </button>
             <button
               className="complete-button"
               disabled={busy}
@@ -805,27 +907,51 @@ function Block({
                 onCommand("COMPLETE");
               }}
             >
-              완료
+              <ControlIcon kind="check" />
+              <span>완료</span>
             </button>
           </div>
         )}
-        {canStart && block.state === "PLANNED" && (
-          <span className="tap-hint">눌러서 시작</span>
-        )}
-        {canStart && block.state === "PAUSED" && (
-          <span className="tap-hint">눌러서 이어 하기</span>
+        {block.state === "MISSED" && expanded && (
+          <span className="planned-summary">미완료</span>
         )}
       </div>
       {overtime && (
-        <div
-          className="overtime-segment"
-          style={{ minHeight: 32 + (difference / 60000) * 2 }}
-          aria-label="추가 수행시간"
-        >
+        <div className="overtime-segment" aria-label="추가 수행시간">
           +{clock(difference)}
         </div>
       )}
     </article>
+  );
+}
+
+function ControlIcon({ kind }: { kind: "play" | "pause" | "check" }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="20"
+      height="20"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {kind === "play" ? (
+        <path d="M8 5.5v13l11-6.5Z" fill="currentColor" />
+      ) : kind === "pause" ? (
+        <>
+          <rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" />
+          <rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" />
+        </>
+      ) : (
+        <path
+          d="m5 12 4 4L19 6"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="3"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      )}
+    </svg>
   );
 }
 

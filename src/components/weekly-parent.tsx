@@ -1,12 +1,12 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { saveActivity, deleteActivity } from "@/data/local/weekly";
 import {
   COLORS,
-  blockHeight,
+  supplyBlockHeight,
   remaining,
   type WeeklyActivity,
 } from "@/domain/weekly";
@@ -50,6 +50,7 @@ export function WeeklyParent() {
   const [pending, setPending] = useState<(() => void) | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [notice, setNotice] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   const dirty = JSON.stringify(form) !== JSON.stringify(saved);
   useEffect(() => {
     if (!dirty) return;
@@ -198,8 +199,13 @@ export function WeeklyParent() {
                 return ok ? result : undefined;
               })();
               if (value) {
-                select(editForm(value));
+                select(
+                  form.id
+                    ? editForm(value)
+                    : newForm(data.activities.length + 1),
+                );
                 setNotice("저장했어요. 아이의 보드에도 반영됐어요.");
+                if (!form.id) nameRef.current?.focus();
               }
             }}
           >
@@ -209,6 +215,7 @@ export function WeeklyParent() {
                   할 일 이름
                   <input
                     name="name"
+                    ref={nameRef}
                     autoComplete="off"
                     maxLength={60}
                     placeholder="예: 책 읽기"
@@ -299,7 +306,7 @@ export function WeeklyParent() {
                     style={
                       {
                         "--block-color": form.color,
-                        minHeight: blockHeight(previewMinutes),
+                        height: supplyBlockHeight(),
                       } as CSSProperties
                     }
                   >
@@ -310,7 +317,7 @@ export function WeeklyParent() {
                     <span className="block-minutes">{previewMinutes}분</span>
                   </div>
                 </div>
-                <small>시간이 길수록 블록이 커져요.</small>
+                <small>시간과 관계없이 같은 크기로 보여요.</small>
               </aside>
             </div>
             <div className="editor-actions">

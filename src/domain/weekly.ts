@@ -69,7 +69,10 @@ export function clock(ms: number) {
   return `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 }
 export function blockHeight(minutes: number) {
-  return 120 + minutes * 2;
+  return Math.max(52, Math.round(40 + (minutes * 16) / 15));
+}
+export function supplyBlockHeight() {
+  return 84;
 }
 export function remaining(
   activity: WeeklyActivity,

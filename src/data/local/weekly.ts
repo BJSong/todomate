@@ -201,7 +201,7 @@ export async function moveBlock(
 }
 export async function commandBlock(
   id: string,
-  command: "START" | "PAUSE" | "COMPLETE" | "UNDO",
+  command: "START" | "PAUSE" | "COMPLETE" | "UNDO" | "RESET",
   database = db,
   now = Date.now(),
 ) {
@@ -233,6 +233,19 @@ export async function commandBlock(
         state: "RUNNING",
         startedAt: block.startedAt ?? now,
         runningSince: now,
+        revision: block.revision + 1,
+      });
+    } else if (command === "RESET") {
+      if (!["RUNNING", "PAUSED"].includes(block.state))
+        throw new Error(
+          "진행 중이거나 일시정지한 할 일만 시작 취소할 수 있어요.",
+        );
+      await database.weeklyBlocks.update(id, {
+        state: "PLANNED",
+        activeMs: 0,
+        runningSince: null,
+        startedAt: null,
+        completedAt: null,
         revision: block.revision + 1,
       });
     } else if (command === "UNDO") {

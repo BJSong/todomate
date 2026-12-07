@@ -38,6 +38,10 @@ test("parent setup, early finish, overtime, undo, timer restoration and target-b
   await page.getByRole("link", { name: /주간 보드/ }).click();
   await place(page, "독서");
   await place(page, "운동");
+  await expect(page.locator(".is-today .day-duration")).toHaveText("0분/70분");
+  await expect(
+    page.locator(".weekday-heading").nth(1).locator(".day-duration"),
+  ).toHaveText("0분/0분");
   const reading = page
     .locator("article.placed-block")
     .filter({ hasText: "독서" });
@@ -53,12 +57,14 @@ test("parent setup, early finish, overtime, undo, timer restoration and target-b
   );
   await reading.getByRole("button", { name: "완료", exact: true }).click();
   await expect(reading.getByLabel("세이브 시간")).toHaveText("−10:00");
+  await expect(page.locator(".is-today .day-duration")).toHaveText("30분/70분");
   await expect(page.getByRole("progressbar")).toHaveAttribute(
     "aria-valuenow",
     "43",
   );
   await page.getByRole("button", { name: "되돌리기", exact: true }).click();
   await expect(reading).toHaveClass(/state-paused/);
+  await expect(page.locator(".is-today .day-duration")).toHaveText("0분/70분");
   await expect(page.getByRole("progressbar")).toHaveAttribute(
     "aria-valuenow",
     "0",
@@ -69,6 +75,9 @@ test("parent setup, early finish, overtime, undo, timer restoration and target-b
     .click();
   await page.clock.fastForward(45 * 60000);
   await expect(exercise.getByLabel("추가 수행시간")).toHaveText("+05:00");
+  await expect
+    .poll(async () => Math.round((await exercise.boundingBox())!.height))
+    .toBe(128);
   await page.reload();
   await expect(exercise.getByLabel("누적 수행시간")).toHaveText("45:00");
   await exercise.getByRole("button", { name: "완료", exact: true }).click();
@@ -78,6 +87,9 @@ test("parent setup, early finish, overtime, undo, timer restoration and target-b
   );
   await page.reload();
   await expect(page.locator(".state-done")).toHaveCount(2);
+  await expect(page.locator(".is-today .day-duration")).toHaveText("70분/70분");
+  await expect(reading.locator(".completion-seal")).toBeVisible();
+  expect((await reading.boundingBox())!.height).toBe(72);
   await expect(exercise.getByLabel("추가 수행시간")).toHaveText("+05:00");
   await page.screenshot({
     path: "output/playwright/weekly-completed.png",
@@ -156,10 +168,13 @@ test("switching blocks pauses previous time, manual pauses do not auto-resume", 
   await page.clock.fastForward(11 * 60000);
   await expect(reading.getByLabel("누적 수행시간")).toHaveText("05:00");
   await expect(math.getByLabel("누적 수행시간")).toHaveText("11:00");
-  await math.getByRole("button", { name: "수학 정지" }).click();
+  await math.getByRole("button", { name: "수학 일시정지" }).click();
   await page.clock.fastForward(11 * 60000);
   await expect(math.getByLabel("누적 수행시간")).toHaveText("11:00");
   await page.reload();
+  await reading
+    .getByRole("button", { name: "독서 타이머 펼치기", exact: true })
+    .click();
   await reading
     .getByRole("button", { name: "독서 이어 하기", exact: true })
     .click();
@@ -168,7 +183,7 @@ test("switching blocks pauses previous time, manual pauses do not auto-resume", 
   await expect(page.locator(".state-running")).toHaveCount(1);
 });
 
-test("seven columns, proportionate blocks, full-height gauge and parent layout at tablet sizes", async ({
+test("seven columns, compact equal blocks, full-height gauge and parent layout at tablet sizes", async ({
   page,
 }) => {
   await page.goto("/parent");
@@ -215,10 +230,20 @@ test("seven columns, proportionate blocks, full-height gauge and parent layout a
     const heights = await page
       .locator(".supply-block")
       .evaluateAll((elements) =>
-        elements.map((el) => el.getBoundingClientRect().height),
+        elements.map(
+          (el) => Math.round(el.getBoundingClientRect().height * 100) / 100,
+        ),
       );
-    for (let i = 1; i < heights.length; i++)
-      expect(heights[i]).toBeGreaterThan(heights[i - 1]);
+    expect(heights).toEqual([84, 84, 84, 84, 84]);
+    expect(
+      await page
+        .locator(".placed-block")
+        .evaluateAll((elements) =>
+          elements.map(
+            (el) => Math.round(el.getBoundingClientRect().height * 100) / 100,
+          ),
+        ),
+    ).toEqual([61, 83, 72, 56, 67]);
     await page.screenshot({
       path: `output/playwright/weekly-board-${size.width}.png`,
       fullPage: true,
@@ -331,4 +356,173 @@ test("touch long-press places a block and separator size persists", async ({
   const height = await separator.getAttribute("aria-valuenow");
   await page.reload();
   await expect(separator).toHaveAttribute("aria-valuenow", height!);
+});
+
+test("body taps only open timers and transport buttons pause and resume", async ({
+  page,
+}) => {
+  await page.goto("/parent");
+  await addActivity(page, "독서", 20);
+  await page.goto("/tablet");
+  await place(page, "독서");
+  const block = page.locator(".placed-block");
+  await block.getByRole("button", { name: "독서 시작", exact: true }).click();
+  await expect(block.locator(".transport-button.is-playing svg")).toBeVisible();
+  await page.clock.fastForward(60000);
+  await block
+    .getByRole("button", { name: "독서 타이머 펼치기", exact: true })
+    .click();
+  await expect(block).toHaveClass(/state-running/);
+  await block
+    .getByRole("button", { name: "독서 일시정지", exact: true })
+    .click();
+  await expect(block).toHaveClass(/state-paused/);
+  const time = await block.getByLabel("누적 수행시간").textContent();
+  await page.clock.fastForward(60000);
+  await expect(block.getByLabel("누적 수행시간")).toHaveText(time!);
+  await block
+    .getByRole("button", { name: "독서 이어 하기", exact: true })
+    .click();
+  await expect(block).toHaveClass(/state-running/);
+  expect((await block.boundingBox())!.height).toBe(128);
+  await page.screenshot({
+    path: "output/playwright/weekly-timer-controls.png",
+    animations: "disabled",
+  });
+});
+
+test("new saves return to a blank form while editing stays on the selected activity", async ({
+  page,
+}) => {
+  await page.goto("/parent");
+  await addActivity(page, "독서", 20);
+  await expect(
+    page.getByRole("heading", { name: "새 할 일 만들기" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("할 일 이름")).toHaveValue("");
+  await expect(page.getByLabel("할 일 이름")).toBeFocused();
+  await page.getByLabel("할 일 이름").fill("수학");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(page.locator(".activity-row")).toHaveCount(2);
+  await page.locator(".activity-row").filter({ hasText: "독서" }).click();
+  await page.getByLabel("수행시간", { exact: true }).fill("30");
+  await page.getByRole("button", { name: "저장", exact: true }).click();
+  await expect(
+    page.getByRole("status").filter({ hasText: "저장했어요" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "할 일 편집", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByLabel("할 일 이름")).toHaveValue("독서");
+});
+
+test("supply tray fully folds, remembers its height, and can be dragged open", async ({
+  page,
+}) => {
+  await page.clock.resume();
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto("/parent");
+  await addActivity(page, "독서", 20, 8);
+  await page.goto("/tablet");
+  await expect(page.locator(".supply-block button")).toHaveCount(0);
+  await expect(page.locator(".supply-block")).toHaveText(/8회독서20분/);
+  for (let i = 0; i < 8; i++) await place(page, "독서");
+  const oldHeight = (await page.locator(".board-scroll").boundingBox())!.height;
+  const gauge = (await page.locator(".progress-sidebar").boundingBox())!.height;
+  await page.getByRole("button", { name: "보관함 접기" }).click();
+  await expect(
+    page.getByRole("region", { name: "이번 주 할 일 보관함" }),
+  ).toBeHidden();
+  expect(
+    (await page.locator(".board-scroll").boundingBox())!.height,
+  ).toBeGreaterThan(oldHeight + 100);
+  expect((await page.locator(".progress-sidebar").boundingBox())!.height).toBe(
+    gauge,
+  );
+  await page.screenshot({
+    path: "output/playwright/weekly-folded-eight.png",
+    animations: "disabled",
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "할 일 보관함 열기 ▴", exact: true }),
+  ).toBeVisible();
+  const handle = (await page
+    .getByRole("button", { name: "할 일 보관함 열기 ▴", exact: true })
+    .boundingBox())!;
+  await page.mouse.move(
+    handle.x + handle.width / 2,
+    handle.y + handle.height / 2,
+  );
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2, 340, { steps: 8 });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("region", { name: "이번 주 할 일 보관함" }),
+  ).toBeVisible();
+  const separator = page.getByRole("separator");
+  const height = await separator.getAttribute("aria-valuenow");
+  await page.getByRole("button", { name: "보관함 접기" }).click();
+  await page
+    .getByRole("button", { name: "할 일 보관함 열기 ▴", exact: true })
+    .click();
+  await expect(separator).toHaveAttribute("aria-valuenow", height!);
+  const line = (await separator.boundingBox())!;
+  await page.mouse.move(line.x + 20, line.y + line.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(line.x + 20, 598, { steps: 8 });
+  await page.mouse.up();
+  await expect(
+    page.getByRole("region", { name: "이번 주 할 일 보관함" }),
+  ).toBeHidden();
+});
+
+test("selected timers expand, reset requires confirmation, and reset blocks can move again", async ({
+  page,
+}) => {
+  await page.goto("/parent");
+  await addActivity(page, "독서", 20);
+  await addActivity(page, "수학", 30);
+  await page.goto("/tablet");
+  await place(page, "독서");
+  await place(page, "수학");
+  const reading = page.locator(".placed-block").filter({ hasText: "독서" });
+  const math = page.locator(".placed-block").filter({ hasText: "수학" });
+  expect(Math.round((await reading.boundingBox())!.height)).toBe(61);
+  expect(Math.round((await math.boundingBox())!.height)).toBe(72);
+  await reading.getByRole("button", { name: "독서 시작", exact: true }).click();
+  await page.clock.fastForward(60000);
+  await math.getByRole("button", { name: "수학 시작", exact: true }).click();
+  await expect(reading).toHaveClass(/is-compact/);
+  await expect(page.locator(".is-expanded")).toHaveCount(1);
+  await reading
+    .getByRole("button", { name: "독서 타이머 펼치기", exact: true })
+    .click();
+  await expect(reading).toHaveClass(/state-paused/);
+  await expect(math).toHaveClass(/state-running/);
+  await reading.getByLabel("독서 더 보기").click();
+  await reading.getByRole("button", { name: "시작 취소", exact: true }).click();
+  await expect(page.getByRole("dialog")).toContainText("누적 수행시간");
+  await page.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(reading.getByLabel("누적 수행시간")).toHaveText("01:00");
+  await reading.getByRole("button", { name: "시작 취소", exact: true }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "시작 취소", exact: true })
+    .click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(reading).toHaveClass(/state-planned/);
+  await expect(reading.getByLabel("누적 수행시간")).toHaveCount(0);
+  await expect(
+    page
+      .locator(".supply-block")
+      .filter({ hasText: "독서" })
+      .locator(".count-badge"),
+  ).toHaveText("2회");
+  await reading.getByRole("button", { name: "독서 이동", exact: true }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^화/ }).click();
+  await expect(
+    page.getByRole("region", { name: "화요일 할 일" }),
+  ).toContainText("독서");
+  await expect(math).toHaveClass(/state-running/);
 });
