@@ -1,4 +1,4 @@
-import { Routine } from "@/components/routine";
+import { WeeklyParent } from "@/components/weekly-parent";
 export default function ParentPage() {
-  return <Routine parent />;
+  return <WeeklyParent />;
 }

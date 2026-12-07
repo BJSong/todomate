@@ -1,4 +1,4 @@
-import { Routine } from "@/components/routine";
+import { WeeklyBoard } from "@/components/weekly-board";
 export default function TabletPage() {
-  return <Routine />;
+  return <WeeklyBoard />;
 }
