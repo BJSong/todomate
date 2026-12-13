@@ -15,31 +15,96 @@ export interface WeeklyActivity {
   minutes: number;
   count: number;
   color: string;
+  subjectId?: string | null;
   archived: boolean;
   createdAt: number;
   order: number;
 }
+export interface WeeklySubject {
+  id: string;
+  name: string;
+  color: string;
+  archived: boolean;
+}
+export interface WeeklyGoal {
+  activityId: string;
+  week: string;
+  count: number;
+}
 export type BlockState = "PLANNED" | "RUNNING" | "PAUSED" | "DONE" | "MISSED";
 export interface WeeklyBlock {
   id: string;
-  activityId: string;
+  activityId: string | null;
   week: string;
   date: string;
   order: number;
   name: string;
   minutes: number;
   color: string;
+  subjectId?: string | null;
   state: BlockState;
   activeMs: number;
   runningSince: number | null;
   startedAt: number | null;
   completedAt: number | null;
   revision: number;
+  undoInvalidated?: boolean;
 }
 export type ActivityInput = Pick<
   WeeklyActivity,
-  "name" | "minutes" | "count" | "color"
+  "name" | "minutes" | "count" | "color" | "subjectId"
 >;
+export type BlockInput = Pick<WeeklyBlock, "name" | "minutes" | "subjectId"> & {
+  date: string;
+  completed: boolean;
+  actualMs?: number;
+};
+
+export function subjectColor(
+  item: { subjectId?: string | null; color: string },
+  subjects: WeeklySubject[],
+) {
+  return (
+    subjects.find((subject) => subject.id === item.subjectId)?.color ??
+    item.color
+  );
+}
+
+export function subjectStatistics(
+  blocks: WeeklyBlock[],
+  subjects: WeeklySubject[],
+) {
+  const rows = new Map<
+    string | null,
+    {
+      id: string | null;
+      name: string;
+      color: string;
+      target: number;
+      actualMs: number;
+      completed: number;
+    }
+  >();
+  for (const block of blocks) {
+    const subject = subjects.find((item) => item.id === block.subjectId);
+    const id = subject?.id ?? null;
+    const row = rows.get(id) ?? {
+      id,
+      name: subject?.name ?? "미분류",
+      color: subject?.color ?? "#dce2db",
+      target: 0,
+      actualMs: 0,
+      completed: 0,
+    };
+    row.target += block.minutes;
+    if (block.state === "DONE") {
+      row.actualMs += block.activeMs;
+      row.completed++;
+    }
+    rows.set(id, row);
+  }
+  return [...rows.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
+}
 
 export function addDays(date: string, days: number) {
   return new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400000)
@@ -96,7 +161,9 @@ export function progress(blocks: WeeklyBlock[], date: string) {
     percent: total ? Math.round((completed / total) * 100) : 0,
   };
 }
-export function validateActivity(value: ActivityInput) {
+export function validateBlockDetails(
+  value: Pick<WeeklyBlock, "name" | "minutes">,
+) {
   if (!value.name.trim() || value.name.trim().length > 60)
     throw new Error("할 일 이름을 1~60자로 입력해 주세요.");
   if (
@@ -105,6 +172,9 @@ export function validateActivity(value: ActivityInput) {
     value.minutes > 1440
   )
     throw new Error("수행시간을 1~1440분 사이의 정수로 입력해 주세요.");
+}
+export function validateActivity(value: ActivityInput) {
+  validateBlockDetails(value);
   if (
     !Number.isSafeInteger(value.count) ||
     value.count < 1 ||

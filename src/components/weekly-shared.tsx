@@ -9,13 +9,19 @@ import {
   currentWeek,
   type WeeklyActivity,
   type WeeklyBlock,
+  type WeeklyGoal,
+  type WeeklySubject,
 } from "@/domain/weekly";
 
 export function useWeeklyData(viewedWeek?: string) {
   const [now, setNow] = useState(0);
-  const [activities, setActivities] = useState<WeeklyActivity[]>([]);
-  const [blocks, setBlocks] = useState<WeeklyBlock[]>([]);
-  const [ready, setReady] = useState(false);
+  const [snapshot, setSnapshot] = useState<{
+    week: string;
+    activities: WeeklyActivity[];
+    blocks: WeeklyBlock[];
+    subjects: WeeklySubject[];
+    goals: WeeklyGoal[];
+  } | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const week = viewedWeek || (now ? currentWeek(now) : "");
@@ -54,20 +60,32 @@ export function useWeeklyData(viewedWeek?: string) {
   useEffect(() => {
     if (!week) return;
     const subscription = liveQuery(() =>
-      db.transaction("r", db.weeklyActivities, db.weeklyBlocks, async () => ({
-        activities: (await db.weeklyActivities.toArray())
-          .filter((a) => !a.archived)
-          .sort((a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt)),
-        blocks: await db.weeklyBlocks
-          .where("week")
-          .equals(week)
-          .sortBy("order"),
-      })),
+      db.transaction(
+        "r",
+        [
+          db.weeklyActivities,
+          db.weeklyBlocks,
+          db.weeklySubjects,
+          db.weeklyGoals,
+        ],
+        async () => ({
+          week,
+          activities: (await db.weeklyActivities.toArray())
+            .filter((a) => !a.archived)
+            .sort(
+              (a, b) => (a.order ?? a.createdAt) - (b.order ?? b.createdAt),
+            ),
+          blocks: await db.weeklyBlocks
+            .where("week")
+            .equals(week)
+            .sortBy("order"),
+          subjects: await db.weeklySubjects.toArray(),
+          goals: await db.weeklyGoals.where("week").equals(week).toArray(),
+        }),
+      ),
     ).subscribe({
       next: (value) => {
-        setActivities(value.activities);
-        setBlocks(value.blocks);
-        setReady(true);
+        setSnapshot(value);
       },
       error: () => setError("저장소를 열지 못했어요. 다시 열어 주세요."),
     });
@@ -90,7 +108,19 @@ export function useWeeklyData(viewedWeek?: string) {
       setBusy(false);
     }
   }
-  return { now, activities, blocks, ready, error, setError, busy, act, week };
+  return {
+    now,
+    activities: snapshot?.activities ?? [],
+    blocks: snapshot?.week === week ? snapshot.blocks : [],
+    subjects: snapshot?.subjects ?? [],
+    goals: snapshot?.week === week ? snapshot.goals : [],
+    ready: snapshot !== null,
+    error,
+    setError,
+    busy,
+    act,
+    week,
+  };
 }
 
 export function WeeklyLoading({ error }: { error: string }) {

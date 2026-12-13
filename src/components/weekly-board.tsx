@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import {
   useEffect,
   useRef,
@@ -18,18 +17,37 @@ import {
   clock,
   currentWeek,
   progress,
-  remaining,
+  subjectColor,
   weekDays,
   type WeeklyActivity,
   type WeeklyBlock,
 } from "@/domain/weekly";
-import { commandBlock, moveBlock, placeBlock } from "@/data/local/weekly";
+import {
+  canReturnBlock,
+  commandBlock,
+  moveBlock,
+  placeBlock,
+} from "@/data/local/weekly";
 import {
   ConfirmDialog,
   Feedback,
   useWeeklyData,
   WeeklyLoading,
 } from "./weekly-shared";
+
+import {
+  ActivityEditor,
+  BoardDialog,
+  RecordEditor,
+  SubjectsEditor,
+  WeekStatistics,
+} from "./weekly-editors";
+
+type BoardPanel =
+  | { kind: "activity"; activity?: WeeklyActivity }
+  | { kind: "record"; date: string; block?: WeeklyBlock }
+  | { kind: "options"; block: WeeklyBlock }
+  | { kind: "subjects" | "statistics" };
 
 type DragItem =
   | { activity: WeeklyActivity; block?: never }
@@ -50,6 +68,8 @@ function dateLabel(date: string) {
 export function WeeklyBoard() {
   const [viewedWeek, setViewedWeek] = useState<string>();
   const data = useWeeklyData(viewedWeek);
+  const [panel, setPanel] = useState<BoardPanel | null>(null);
+  const [pickerDate, setPickerDate] = useState("");
   const [drag, setDrag] = useState<Drag | null>(null);
   const [picker, setPicker] = useState<DragItem | null>(null);
   const [trayRatio, setTrayRatio] = useState<number | null>(null);
@@ -164,14 +184,7 @@ export function WeeklyBoard() {
     setDrag(value);
   }
   function beginDrag(e: ReactPointerEvent, item: DragItem) {
-    if (
-      !isCurrent ||
-      data.busy ||
-      (item.block && item.block.state !== "PLANNED")
-    )
-      return;
-    if (item.activity && remaining(item.activity, data.blocks, data.week) <= 0)
-      return;
+    if (data.busy || e.button !== 0) return;
     const control = (e.target as HTMLElement).closest("button,a");
     if (control && !control.classList.contains("block-start-hit")) return;
     cleanupRef.current?.();
@@ -182,11 +195,15 @@ export function WeeklyBoard() {
     let cancelled = false;
     const findDrop = (x: number, y: number): Drop | undefined => {
       const element = document.elementFromPoint(x, y);
-      if (element?.closest("[data-tray-drop]") && item.block)
+      if (
+        element?.closest("[data-tray-drop]") &&
+        item.block &&
+        canReturnBlock(item.block)
+      )
         return { date: null, index: 0 };
       const column = element?.closest<HTMLElement>("[data-drop-date]");
       const date = column?.dataset.dropDate;
-      if (!column || !date || date < today) return;
+      if (!column || !date) return;
       const candidates = Array.from(
         column.querySelectorAll<HTMLElement>("[data-block-id]"),
       ).filter((el) => el.dataset.blockId !== item.block?.id);
@@ -235,7 +252,12 @@ export function WeeklyBoard() {
       void data.act(async () => {
         if (item.activity && drop.date)
           await placeBlock(item.activity.id, drop.date, drop.index);
-        if (item.block) await moveBlock(item.block.id, drop.date, drop.index);
+        if (item.block) {
+          await moveBlock(item.block.id, drop.date, drop.index);
+          if (undoId === item.block.id) setUndoId(null);
+          if (drop.date !== item.block.date && expandedId === item.block.id)
+            setFocusedId(null);
+        }
         setAnnouncement(
           drop.date
             ? `${dateLabel(drop.date)}에 놓았어요.`
@@ -366,6 +388,32 @@ export function WeeklyBoard() {
     setFocusedId(block.id);
     if (block.state === "PLANNED") void perform(block, "START");
   }
+  function openPanel(next: BoardPanel) {
+    data.setError("");
+    setPanel(next);
+  }
+  function openPicker(next: DragItem) {
+    data.setError("");
+    setPickerDate(next.block?.date ?? (isCurrent ? today : data.week));
+    setPicker(next);
+  }
+  async function applyPlacement(date: string | null) {
+    if (!picker) return;
+    const ok = await data.act(() =>
+      picker.activity && date
+        ? placeBlock(picker.activity.id, date)
+        : moveBlock(picker.block!.id, date),
+    );
+    if (!ok) return;
+    if (picker.block?.id === undoId) setUndoId(null);
+    if (
+      picker.block &&
+      picker.block.date !== date &&
+      expandedId === picker.block.id
+    )
+      setFocusedId(null);
+    setPicker(null);
+  }
   if (!data.ready) return <WeeklyLoading error={data.error} />;
   const days = weekDays(data.week);
   const resetBlock = data.blocks.find(
@@ -375,6 +423,7 @@ export function WeeklyBoard() {
     (b) =>
       b.id === undoId &&
       b.state === "DONE" &&
+      !b.undoInvalidated &&
       b.completedAt !== null &&
       data.now - b.completedAt <= 15000,
   );
@@ -394,12 +443,11 @@ export function WeeklyBoard() {
               ‹
             </button>
             <strong>
-              {dateLabel(data.week)} <span>— {Number(days[6].slice(8))}일</span>
+              {dateLabel(data.week)} <span>— {dateLabel(days[6])}</span>
             </strong>
             <button
               className="week-arrow"
               aria-label="다음 주 보기"
-              disabled={isCurrent}
               onClick={() => setViewedWeek(addDays(data.week, 7))}
             >
               ›
@@ -415,9 +463,24 @@ export function WeeklyBoard() {
           </div>
           <div className="planner-actions">
             <FullscreenButton onError={data.setError} />
-            <Link className="parent-link" href="/parent">
-              <span aria-hidden="true">⚙</span> 부모 설정
-            </Link>
+            <button
+              className="board-toolbar-button"
+              onClick={() => openPanel({ kind: "activity" })}
+            >
+              <span aria-hidden="true">+</span> 할 일 추가
+            </button>
+            <button
+              className="board-toolbar-button"
+              onClick={() => openPanel({ kind: "subjects" })}
+            >
+              과목 관리
+            </button>
+            <button
+              className="board-toolbar-button"
+              onClick={() => openPanel({ kind: "statistics" })}
+            >
+              통계
+            </button>
           </div>
         </header>
         <div
@@ -439,6 +502,13 @@ export function WeeklyBoard() {
                       {day === today && (
                         <span className="today-label">오늘</span>
                       )}
+                      <button
+                        className="day-add"
+                        aria-label={`${labels[i]}요일 블록 추가`}
+                        onClick={() => openPanel({ kind: "record", date: day })}
+                      >
+                        +
+                      </button>
                     </div>
                     <div className="weekday-meta">
                       <span className="weekday-date">
@@ -492,14 +562,15 @@ export function WeeklyBoard() {
                             busy={data.busy}
                             canStart={isCurrent && day === today}
                             expanded={expandedId === block.id}
-                            onReset={() => setResetId(block.id)}
-                            canMove={isCurrent && day >= today}
+                            color={subjectColor(block, data.subjects)}
                             onClick={() => clickBlock(block)}
                             onPointerDown={(e) => beginDrag(e, { block })}
                             onCommand={(command) =>
                               void perform(block, command)
                             }
-                            onMove={() => setPicker({ block })}
+                            onOptions={() =>
+                              openPanel({ kind: "options", block })
+                            }
                           />
                         </div>
                       ))}
@@ -513,18 +584,6 @@ export function WeeklyBoard() {
                             ),
                           }}
                         />
-                      )}
-                      {!dayBlocks.length && !dropping && (
-                        <div className="empty-day">
-                          {isCurrent && day >= today ? (
-                            <>
-                              <span className="empty-plus">+</span>
-                              <span>할 일을 놓아요</span>
-                            </>
-                          ) : (
-                            <span>기록 없음</span>
-                          )}
-                        </div>
                       )}
                     </section>
                   );
@@ -586,78 +645,97 @@ export function WeeklyBoard() {
             aria-label="이번 주 할 일 보관함"
           >
             <header className="tray-header">
-              <h2>{isCurrent ? "이번 주 할 일" : "지난주 기록"}</h2>
+              <h2>할 일 보관함</h2>
               {trayRatio !== null && (
                 <button onClick={() => changeTray(null)}>높이 자동</button>
               )}
             </header>
             <div className="tray-grid">
-              {isCurrent &&
-                data.activities.map((activity) => {
-                  const left = remaining(activity, data.blocks, data.week);
-                  return (
+              {data.activities.map((activity) => {
+                const placed = data.blocks.filter(
+                  (block) => block.activityId === activity.id,
+                ).length;
+                const target =
+                  data.week >= currentWeek(data.now)
+                    ? activity.count
+                    : data.goals.find((goal) => goal.activityId === activity.id)
+                        ?.count;
+                const left = target === undefined ? undefined : target - placed;
+                return (
+                  <div className="supply-entry" key={activity.id}>
                     <div
-                      key={activity.id}
-                      className={`task-block supply-block ${left <= 0 ? "exhausted" : ""}`}
+                      className="task-block supply-block"
                       style={
                         {
-                          "--block-color": activity.color,
+                          "--block-color": subjectColor(
+                            activity,
+                            data.subjects,
+                          ),
                           height: supplyBlockHeight(),
                         } as CSSProperties
                       }
-                      onPointerDown={(e) => beginDrag(e, { activity })}
+                      onPointerDown={(event) => beginDrag(event, { activity })}
                       role="button"
-                      tabIndex={left > 0 ? 0 : -1}
+                      tabIndex={0}
                       aria-label={`${activity.name} 요일에 놓기`}
-                      aria-disabled={left <= 0 || data.busy}
+                      aria-disabled={data.busy}
                       onClick={() => {
                         if (ignoreClick.current) {
                           ignoreClick.current = false;
                           return;
                         }
-                        if (left > 0 && !data.busy) setPicker({ activity });
+                        if (!data.busy) openPicker({ activity });
                       }}
-                      onKeyDown={(e) => {
-                        if (["Enter", " "].includes(e.key)) {
-                          e.preventDefault();
-                          if (left > 0 && !data.busy) setPicker({ activity });
+                      onKeyDown={(event) => {
+                        if (["Enter", " "].includes(event.key)) {
+                          event.preventDefault();
+                          if (!data.busy) openPicker({ activity });
                         }
                       }}
                     >
                       <span
-                        className={`count-badge ${left < 0 ? "over" : ""}`}
+                        className={`count-badge ${left !== undefined && left < 0 ? "over" : ""}`}
+                        title={
+                          target === undefined
+                            ? `${placed}회 배치`
+                            : `${placed}회 배치 / 목표 ${target}회`
+                        }
                         aria-label={
-                          left < 0 ? `${-left}회 초과 배치` : `남은 ${left}회`
+                          left === undefined
+                            ? `${placed}회 배치`
+                            : left < 0
+                              ? `${-left}회 초과 배치`
+                              : `남은 ${left}회`
                         }
                       >
-                        {left < 0 ? `+${-left}회` : `${left}회`}
+                        {left === undefined
+                          ? `${placed}회 배치`
+                          : left < 0
+                            ? `+${-left}회`
+                            : `${left}회`}
                       </span>
                       <strong title={activity.name}>{activity.name}</strong>
                       <span className="block-minutes">
                         {activity.minutes}분
                       </span>
                     </div>
-                  );
-                })}
-              {isCurrent && !data.activities.length && (
-                <div className="tray-empty">
-                  <div>
-                    <h3>이번 주를 함께 만들어 볼까요?</h3>
-                    <p>부모 설정에서 할 일을 추가하면 이곳에 블록이 생겨요.</p>
+                    <button
+                      className="supply-edit"
+                      aria-label={`${activity.name} 기본 설정 편집`}
+                      onClick={() => openPanel({ kind: "activity", activity })}
+                    >
+                      ⋯
+                    </button>
                   </div>
-                  <Link href="/parent" className="solid-button">
-                    첫 할 일 만들기
-                  </Link>
-                </div>
-              )}
-              {!isCurrent && (
-                <div className="history-note">
-                  수행시간과 완료 기록을 요일별로 확인할 수 있어요.
+                );
+              })}
+              {!data.activities.length && (
+                <div className="tray-empty">
                   <button
-                    className="soft-button"
-                    onClick={() => setViewedWeek(undefined)}
+                    className="solid-button"
+                    onClick={() => openPanel({ kind: "activity" })}
                   >
-                    이번 주로 돌아가기
+                    첫 할 일 만들기
                   </button>
                 </div>
               )}
@@ -671,7 +749,10 @@ export function WeeklyBoard() {
           className="drag-ghost task-block"
           style={
             {
-              "--block-color": (drag.item.activity ?? drag.item.block).color,
+              "--block-color": subjectColor(
+                drag.item.activity ?? drag.item.block,
+                data.subjects,
+              ),
               width: drag.width,
               height: supplyBlockHeight(),
               left: drag.x - drag.width / 2,
@@ -696,38 +777,51 @@ export function WeeklyBoard() {
           }}
         >
           <h2>{(picker.activity ?? picker.block).name}</h2>
+          {data.error && (
+            <p className="board-dialog-error" role="alert">
+              {data.error}
+            </p>
+          )}
           <p>놓을 요일을 골라 주세요.</p>
           <div>
             {days.map((day, index) => (
               <button
+                type="button"
                 key={day}
                 className="soft-button"
-                disabled={day < today || data.busy}
-                onClick={async () => {
-                  const item = picker;
-                  const ok = await data.act(() =>
-                    item.activity
-                      ? placeBlock(item.activity.id, day)
-                      : moveBlock(item.block.id, day),
-                  );
-                  if (ok) setPicker(null);
-                }}
+                disabled={data.busy}
+                onClick={() => void applyPlacement(day)}
               >
                 {labels[index]}
                 <small>{Number(day.slice(8))}일</small>
               </button>
             ))}
           </div>
-          {picker.block && (
+          <form
+            className="picker-date"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void applyPlacement(pickerDate);
+            }}
+          >
+            <label>
+              다른 날짜
+              <input
+                type="date"
+                value={pickerDate}
+                onChange={(event) => setPickerDate(event.target.value)}
+                required
+              />
+            </label>
+            <button className="soft-button" disabled={data.busy}>
+              이 날짜에 놓기
+            </button>
+          </form>
+          {picker.block && canReturnBlock(picker.block) && (
             <button
               className="return-button"
               disabled={data.busy}
-              onClick={async () => {
-                const ok = await data.act(() =>
-                  moveBlock(picker.block!.id, null),
-                );
-                if (ok) setPicker(null);
-              }}
+              onClick={() => void applyPlacement(null)}
             >
               보관함으로 돌려놓기
             </button>
@@ -736,6 +830,85 @@ export function WeeklyBoard() {
             닫기
           </button>
         </dialog>
+      )}
+      {panel?.kind === "activity" && (
+        <ActivityEditor
+          activity={panel.activity}
+          subjects={data.subjects}
+          error={data.error}
+          busy={data.busy}
+          act={data.act}
+          close={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === "record" && (
+        <RecordEditor
+          block={panel.block}
+          date={panel.date}
+          now={data.now}
+          activities={data.activities}
+          subjects={data.subjects}
+          error={data.error}
+          busy={data.busy}
+          act={data.act}
+          close={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === "subjects" && (
+        <SubjectsEditor
+          subjects={data.subjects}
+          error={data.error}
+          busy={data.busy}
+          act={data.act}
+          close={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === "statistics" && (
+        <WeekStatistics
+          period={`${dateLabel(data.week)} – ${dateLabel(days[6])}`}
+          blocks={data.blocks}
+          subjects={data.subjects}
+          close={() => setPanel(null)}
+        />
+      )}
+      {panel?.kind === "options" && (
+        <BoardDialog title={panel.block.name} close={() => setPanel(null)}>
+          <div className="block-menu-actions">
+            <button
+              className="soft-button"
+              onClick={() =>
+                openPanel({
+                  kind: "record",
+                  block: panel.block,
+                  date: panel.block.date,
+                })
+              }
+            >
+              기록 편집
+            </button>
+            <button
+              className="soft-button"
+              onClick={() => {
+                openPicker({ block: panel.block });
+                setPanel(null);
+              }}
+            >
+              날짜 이동
+            </button>
+            {panel.block.date === today &&
+              ["RUNNING", "PAUSED"].includes(panel.block.state) && (
+                <button
+                  className="return-button"
+                  onClick={() => {
+                    setResetId(panel.block.id);
+                    setPanel(null);
+                  }}
+                >
+                  시작 취소
+                </button>
+              )}
+          </div>
+        </BoardDialog>
       )}
       {undoBlock && (
         <div className="undo-toast" role="status">
@@ -766,7 +939,10 @@ export function WeeklyBoard() {
           <p>요일 배치와 주간 횟수는 그대로 유지됩니다.</p>
         </ConfirmDialog>
       )}
-      <Feedback error={data.error} dismiss={() => data.setError("")} />
+      <Feedback
+        error={panel || picker ? "" : data.error}
+        dismiss={() => data.setError("")}
+      />
       <span className="sr-only" role="status" aria-live="polite">
         {announcement}
       </span>
@@ -779,25 +955,23 @@ function Block({
   now,
   busy,
   canStart,
-  canMove,
+  color,
   expanded,
   onClick,
   onPointerDown,
   onCommand,
-  onMove,
-  onReset,
+  onOptions,
 }: {
   block: WeeklyBlock;
   now: number;
   busy: boolean;
   canStart: boolean;
-  canMove: boolean;
+  color: string;
   expanded: boolean;
   onClick: () => void;
   onPointerDown: (e: ReactPointerEvent) => void;
   onCommand: (command: "START" | "PAUSE" | "COMPLETE") => void;
-  onMove: () => void;
-  onReset: () => void;
+  onOptions: () => void;
 }) {
   const duration = activeTime(block, now);
   const difference = Math.floor(duration / 1000) * 1000 - block.minutes * 60000;
@@ -813,7 +987,7 @@ function Block({
       data-block-id={block.id}
       className={`placed-block state-${block.state.toLowerCase()} ${overtime ? "has-overtime" : ""} ${expanded ? "is-expanded" : "is-compact"}`}
       aria-label={`${block.name} ${block.minutes}분 ${block.state === "DONE" ? "완료" : block.state === "RUNNING" ? "진행 중" : block.state === "PAUSED" ? "정지" : block.state === "MISSED" ? "미완료" : "시작 전"}`}
-      style={{ "--block-color": block.color, height } as CSSProperties}
+      style={{ "--block-color": color, height } as CSSProperties}
     >
       <div
         className="task-block block-body"
@@ -835,36 +1009,17 @@ function Block({
             </span>
           )}
           <strong title={block.name}>{block.name}</strong>
-          {block.state === "PLANNED" && canMove && (
-            <button
-              className="move-block"
-              aria-label={`${block.name} 이동`}
-              disabled={busy}
-              onClick={(e) => {
-                e.stopPropagation();
-                onMove();
-              }}
-            >
-              ⋯
-            </button>
-          )}
-          {interactive && expanded && active && (
-            <details
-              className="block-options"
-              onClick={(e) => e.stopPropagation()}
-            >
-              <summary aria-label={`${block.name} 더 보기`}>⋯</summary>
-              <button
-                disabled={busy}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onReset();
-                }}
-              >
-                시작 취소
-              </button>
-            </details>
-          )}
+          <button
+            className="move-block"
+            aria-label={`${block.name} 더 보기`}
+            disabled={busy}
+            onClick={(event) => {
+              event.stopPropagation();
+              onOptions();
+            }}
+          >
+            ⋯
+          </button>
         </div>
         <div className="block-metrics">
           {block.startedAt === null ? (
@@ -969,7 +1124,7 @@ function ProgressGauge({
   const fill = isCurrent ? value.percent : 0;
   return (
     <aside className="progress-sidebar" aria-label="오늘 완료 진행상황">
-      <h2>{isCurrent ? "오늘 완료" : "지난주 기록"}</h2>
+      <h2>{isCurrent ? "오늘 완료" : "선택한 주"}</h2>
       <strong className="progress-percent">
         {fill}
         <span>%</span>
@@ -985,7 +1140,7 @@ function ProgressGauge({
           aria-valuetext={
             isCurrent
               ? `${value.total ? fill : 0}%, 완료 ${value.completed}분, 오늘 ${value.total}분`
-              : "지난주 기록 조회 중"
+              : "다른 주를 보는 중"
           }
         >
           <span className="gauge-star" aria-hidden="true">

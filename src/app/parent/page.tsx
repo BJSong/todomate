@@ -1,4 +1,4 @@
-import { WeeklyParent } from "@/components/weekly-parent";
+import { redirect } from "next/navigation";
 export default function ParentPage() {
-  return <WeeklyParent />;
+  redirect("/tablet");
 }

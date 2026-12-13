@@ -18,7 +18,12 @@ import {
   type Template,
 } from "../../domain/plan";
 import type { TimetableDraft, TimetableVersion } from "../../domain/timetable";
-import type { WeeklyActivity, WeeklyBlock } from "../../domain/weekly";
+import type {
+  WeeklyActivity,
+  WeeklyBlock,
+  WeeklyGoal,
+  WeeklySubject,
+} from "../../domain/weekly";
 interface Profile {
   id: string;
   nickname: string;
@@ -45,6 +50,8 @@ interface Meta {
 export class RoutineDB extends Dexie {
   weeklyActivities!: Table<WeeklyActivity, string>;
   weeklyBlocks!: Table<WeeklyBlock, string>;
+  weeklySubjects!: Table<WeeklySubject, string>;
+  weeklyGoals!: Table<WeeklyGoal, [string, string]>;
   timetableDrafts!: Table<TimetableDraft, string>;
   timetableVersions!: Table<TimetableVersion, string>;
   templates!: Table<Template, string>;
@@ -94,6 +101,10 @@ export class RoutineDB extends Dexie {
     this.version(4).stores({
       weeklyActivities: "id,archived,createdAt",
       weeklyBlocks: "id,activityId,week,date,state",
+    });
+    this.version(5).stores({
+      weeklySubjects: "id",
+      weeklyGoals: "[week+activityId],week,activityId",
     });
   }
 }
