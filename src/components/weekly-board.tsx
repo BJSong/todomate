@@ -237,18 +237,17 @@ export function WeeklyBoard() {
     };
     const finish = (event: PointerEvent) => {
       if (event.pointerId !== e.pointerId) return;
-      const value = dragRef.current;
+      const drop =
+        active && event.type !== "pointercancel"
+          ? findDrop(event.clientX, event.clientY)
+          : undefined;
       cleanup();
       if (active)
         setTimeout(() => {
           ignoreClick.current = false;
         }, 0);
-      if (!active || !value?.drop || event.type === "pointercancel") {
-        setLiveDrag(null);
-        return;
-      }
       setLiveDrag(null);
-      const drop = value.drop;
+      if (!drop) return;
       void data.act(async () => {
         if (item.activity && drop.date)
           await placeBlock(item.activity.id, drop.date, drop.index);
@@ -532,30 +531,26 @@ export function WeeklyBoard() {
                   const dayBlocks = data.blocks
                     .filter((b) => b.date === day)
                     .sort((a, b) => a.order - b.order);
-                  const dropping = drag?.drop?.date === day;
-                  const displayed = dayBlocks.filter(
-                    (b) => drag?.item.block?.id !== b.id,
-                  );
+                  const drop = drag?.drop?.date === day ? drag.drop : null;
+                  const sourceId = drag?.item.block?.id;
+                  // Keep the source mounted and the other blocks stationary.
+                  const before = drop
+                    ? dayBlocks.filter((block) => block.id !== sourceId)[
+                        drop.index
+                      ]
+                    : undefined;
                   return (
                     <section
-                      className={`day-column ${day < today ? "past-day" : ""} ${dropping ? "drop-column" : ""}`}
+                      className={`day-column ${day < today ? "past-day" : ""} ${drop ? "drop-column" : ""}`}
                       data-drop-date={day}
                       aria-label={`${labels[i]}요일 할 일`}
                       key={day}
                     >
-                      {displayed.map((block, index) => (
-                        <div key={block.id} className="block-position">
-                          {dropping && drag.drop?.index === index && (
-                            <div
-                              className="drop-placeholder"
-                              style={{
-                                height: blockHeight(
-                                  drag!.item.activity?.minutes ??
-                                    drag!.item.block!.minutes,
-                                ),
-                              }}
-                            />
-                          )}
+                      {dayBlocks.map((block) => (
+                        <div
+                          key={block.id}
+                          className={`block-position${block.id === sourceId ? " drag-source" : ""}${block.id === before?.id ? " drop-before" : ""}`}
+                        >
                           <Block
                             block={block}
                             now={data.now}
@@ -574,16 +569,8 @@ export function WeeklyBoard() {
                           />
                         </div>
                       ))}
-                      {dropping && drag.drop?.index === displayed.length && (
-                        <div
-                          className="drop-placeholder"
-                          style={{
-                            height: blockHeight(
-                              drag!.item.activity?.minutes ??
-                                drag!.item.block!.minutes,
-                            ),
-                          }}
-                        />
+                      {drop && !before && (
+                        <div className="drop-at-end" aria-hidden="true" />
                       )}
                     </section>
                   );

@@ -93,7 +93,7 @@ test("board setup, early finish, overtime, undo, timer restoration and target-ba
   await expect(page.locator(".state-done")).toHaveCount(2);
   await expect(page.locator(".is-today .day-duration")).toHaveText("70분/70분");
   await expect(reading.locator(".completion-seal")).toBeVisible();
-  expect((await reading.boundingBox())!.height).toBe(72);
+  await expect(reading).toHaveCSS("height", "72px");
   await expect(exercise.getByLabel("추가 수행시간")).toHaveText("+05:00");
   await page.screenshot({
     path: "output/playwright/weekly-completed.png",
@@ -349,6 +349,63 @@ test("touch long-press places a block and separator size persists", async ({
   const height = await separator.getAttribute("aria-valuenow");
   await page.reload();
   await expect(separator).toHaveAttribute("aria-valuenow", height!);
+});
+
+test("touch dragging reorders blocks within a day and saves their order", async ({
+  page,
+}) => {
+  await page.clock.resume();
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto("/tablet");
+  await addActivity(page, "독서", 15);
+  await addActivity(page, "수학", 30);
+  await addActivity(page, "운동", 20);
+  await place(page, "독서");
+  await place(page, "수학");
+  await place(page, "운동");
+  await page.getByRole("button", { name: /보관함 접기/ }).click();
+
+  const blocks = page
+    .getByRole("region", { name: "월요일 할 일" })
+    .getByRole("article");
+  const names = blocks.locator(".block-title-row strong");
+  const client = await page.context().newCDPSession(page);
+  await client.send("Emulation.setTouchEmulationEnabled", {
+    enabled: true,
+    maxTouchPoints: 1,
+  });
+
+  async function dragWithinDay(from: number, to: number, fraction: number) {
+    const source = (await blocks.nth(from).boundingBox())!;
+    const target = (await blocks.nth(to).boundingBox())!;
+    const x = source.x + source.width / 2;
+    const startY = source.y + source.height / 2;
+    const endY = target.y + target.height * fraction;
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchStart",
+      touchPoints: [{ x, y: startY }],
+    });
+    await expect(page.locator(".drag-ghost")).toBeVisible();
+    for (const progress of [0.3, 0.6, 0.9, 1]) {
+      await client.send("Input.dispatchTouchEvent", {
+        type: "touchMove",
+        touchPoints: [{ x, y: startY + (endY - startY) * progress }],
+      });
+    }
+    await client.send("Input.dispatchTouchEvent", {
+      type: "touchEnd",
+      touchPoints: [],
+    });
+  }
+
+  await expect(names).toHaveText(["독서", "수학", "운동"]);
+  await dragWithinDay(0, 1, 0.8);
+  await expect(names).toHaveText(["수학", "독서", "운동"]);
+  await dragWithinDay(2, 0, 0.2);
+  await expect(names).toHaveText(["운동", "수학", "독서"]);
+  await expect(page.locator(".state-running")).toHaveCount(0);
+  await page.reload();
+  await expect(names).toHaveText(["운동", "수학", "독서"]);
 });
 
 test("body taps only open timers and transport buttons pause and resume", async ({
