@@ -423,24 +423,94 @@ export function SubjectsEditor({
   error,
   act,
   close,
-}: EditorActions) {
+  clearError,
+}: EditorActions & { clearError: () => void }) {
   const [id, setId] = useState<string>();
   const [name, setName] = useState("");
   const [color, setColor] = useState<string>(COLORS[0].value);
+  const [notice, setNotice] = useState("");
+  const nameRef = useRef<HTMLInputElement>(null);
   function select(subject?: WeeklySubject) {
     setId(subject?.id);
     setName(subject?.name ?? "");
     setColor(subject?.color ?? COLORS[subjects.length % COLORS.length].value);
+    setNotice("");
+    clearError();
+    nameRef.current?.focus();
   }
   return (
     <BoardDialog title="과목 관리" close={close} error={error}>
+      <form
+        className="board-form"
+        noValidate
+        onSubmit={async (event) => {
+          event.preventDefault();
+          setNotice("");
+          if (await act(() => saveSubject({ name, color }, id))) {
+            select();
+            setNotice(id ? "과목을 수정했어요." : "과목을 추가했어요.");
+          } else {
+            nameRef.current?.focus();
+          }
+        }}
+      >
+        <label>
+          과목 이름
+          <input
+            ref={nameRef}
+            value={name}
+            onChange={(event) => {
+              setName(event.target.value);
+              setNotice("");
+              clearError();
+            }}
+            required
+            maxLength={40}
+            enterKeyHint="done"
+          />
+        </label>
+        <fieldset>
+          <legend>과목 색상</legend>
+          <div className="subject-colors">
+            {COLORS.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                aria-label={option.name}
+                aria-pressed={color === option.value}
+                style={{ background: option.value }}
+                onClick={() => setColor(option.value)}
+              >
+                {color === option.value && <span aria-hidden="true">✓</span>}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+        <footer>
+          <span role="status">{notice}</span>
+          {id && (
+            <button
+              type="button"
+              className="soft-button"
+              disabled={busy}
+              onClick={() => select()}
+            >
+              새 과목
+            </button>
+          )}
+          <button type="submit" className="solid-button" disabled={busy}>
+            {id ? "변경 저장" : "과목 추가"}
+          </button>
+        </footer>
+      </form>
       {subjects.length > 0 && (
-        <ul className="subject-list">
+        <ul className="subject-list" aria-label="등록된 과목">
           {subjects.map((subject) => (
             <li key={subject.id}>
               <button
                 type="button"
                 aria-pressed={id === subject.id}
+                disabled={busy}
                 onClick={() => select(subject)}
               >
                 <span
@@ -465,54 +535,6 @@ export function SubjectsEditor({
           ))}
         </ul>
       )}
-      <form
-        className="board-form"
-        onSubmit={async (event) => {
-          event.preventDefault();
-          if (await act(() => saveSubject({ name, color }, id))) select();
-        }}
-      >
-        <label>
-          과목 이름
-          <input
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            required
-            maxLength={40}
-          />
-        </label>
-        <fieldset>
-          <legend>과목 색상</legend>
-          <div className="subject-colors">
-            {COLORS.map((option) => (
-              <button
-                key={option.value}
-                type="button"
-                aria-label={option.name}
-                aria-pressed={color === option.value}
-                style={{ background: option.value }}
-                onClick={() => setColor(option.value)}
-              >
-                {color === option.value && <span aria-hidden="true">✓</span>}
-              </button>
-            ))}
-          </div>
-        </fieldset>
-        <footer>
-          {id && (
-            <button
-              type="button"
-              className="soft-button"
-              onClick={() => select()}
-            >
-              새 과목
-            </button>
-          )}
-          <button className="solid-button" disabled={busy}>
-            {id ? "변경 저장" : "과목 추가"}
-          </button>
-        </footer>
-      </form>
     </BoardDialog>
   );
 }

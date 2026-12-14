@@ -311,6 +311,14 @@ export function canReturnBlock(block: WeeklyBlock) {
   );
 }
 
+export async function deleteBlock(id: string, database = db, now = Date.now()) {
+  return database.transaction("rw", tables(database), async () => {
+    if (!(await database.weeklyBlocks.get(id))) return;
+    await database.weeklyBlocks.delete(id);
+    await record(database, id, "WEEKLY_BLOCK_DELETED", {}, now);
+  });
+}
+
 export async function moveBlock(
   id: string,
   date: string | null,

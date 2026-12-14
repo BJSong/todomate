@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import { db } from "@/data/local/db";
 import { settleWeekly } from "@/data/local/weekly";
@@ -158,6 +158,8 @@ export function ConfirmDialog({
   cancel,
   action = "확인",
   destructive = false,
+  busy = false,
+  error,
 }: {
   title: string;
   children: React.ReactNode;
@@ -165,33 +167,50 @@ export function ConfirmDialog({
   cancel: () => void;
   action?: string;
   destructive?: boolean;
+  busy?: boolean;
+  error?: string;
 }) {
+  const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const dialog = document.querySelector<HTMLDialogElement>(".weekly-dialog");
+    const previous = document.activeElement;
+    const dialog = ref.current;
     dialog?.showModal();
     return () => {
       dialog?.close();
-      previous?.focus();
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus();
     };
   }, []);
   return (
     <dialog
+      ref={ref}
       className="weekly-dialog"
       onCancel={(e) => {
         e.preventDefault();
-        cancel();
+        if (!busy) cancel();
       }}
-      aria-labelledby="dialog-title"
+      aria-labelledby={titleId}
     >
-      <h2 id="dialog-title">{title}</h2>
+      <h2 id={titleId}>{title}</h2>
       <div className="dialog-copy">{children}</div>
+      {error && (
+        <p className="board-dialog-error" role="alert">
+          {error}
+        </p>
+      )}
       <div className="dialog-actions">
-        <button className="soft-button" onClick={cancel} autoFocus>
+        <button
+          className="soft-button"
+          disabled={busy}
+          onClick={cancel}
+          autoFocus
+        >
           취소
         </button>
         <button
           className={destructive ? "danger-button" : "solid-button"}
+          disabled={busy}
           onClick={confirm}
         >
           {action}

@@ -1864,6 +1864,12 @@ a {
 .board-form footer {
   justify-content: flex-end;
 }
+.board-form footer [role="status"] {
+  align-self: center;
+  margin-right: auto;
+  color: var(--ink);
+  font-size: 13px;
+}
 .board-form footer .return-button,
 .block-menu-actions .return-button {
   margin-top: 0;
@@ -1916,9 +1922,12 @@ a {
 .subject-list {
   display: grid;
   gap: 5px;
-  margin: 0 0 14px;
+  max-height: min(220px, 30dvh);
+  overflow-y: auto;
+  margin: 16px 0 0;
   list-style: none;
-  padding: 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line);
 }
 .subject-list li {
   display: flex;

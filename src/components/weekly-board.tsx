@@ -25,6 +25,7 @@ import {
 import {
   canReturnBlock,
   commandBlock,
+  deleteBlock,
   moveBlock,
   placeBlock,
 } from "@/data/local/weekly";
@@ -46,7 +47,7 @@ import {
 type BoardPanel =
   | { kind: "activity"; activity?: WeeklyActivity }
   | { kind: "record"; date: string; block?: WeeklyBlock }
-  | { kind: "options"; block: WeeklyBlock }
+  | { kind: "options" | "delete"; block: WeeklyBlock }
   | { kind: "subjects" | "statistics" };
 
 type DragItem =
@@ -848,6 +849,7 @@ export function WeeklyBoard() {
           busy={data.busy}
           act={data.act}
           close={() => setPanel(null)}
+          clearError={() => data.setError("")}
         />
       )}
       {panel?.kind === "statistics" && (
@@ -894,8 +896,39 @@ export function WeeklyBoard() {
                   시작 취소
                 </button>
               )}
+            <button
+              className="danger-button"
+              onClick={() => openPanel({ kind: "delete", block: panel.block })}
+            >
+              블록 삭제
+            </button>
           </div>
         </BoardDialog>
+      )}
+      {panel?.kind === "delete" && (
+        <ConfirmDialog
+          title="블록을 삭제할까요?"
+          action="삭제"
+          destructive
+          busy={data.busy}
+          error={data.error}
+          cancel={() => setPanel(null)}
+          confirm={async () => {
+            const { id, name } = panel.block;
+            if (!(await data.act(() => deleteBlock(id)))) return;
+            if (undoId === id) setUndoId(null);
+            if (expandedId === id) setFocusedId(null);
+            setAnnouncement(`${name} 블록을 삭제했어요.`);
+            setPanel(null);
+          }}
+        >
+          <p>
+            {dateLabel(panel.block.date)}의 ‘{panel.block.name}’ 배치를 지워요.
+          </p>
+          {panel.block.startedAt !== null && (
+            <p>이 블록의 수행 기록도 삭제돼요.</p>
+          )}
+        </ConfirmDialog>
       )}
       {undoBlock && (
         <div className="undo-toast" role="status">

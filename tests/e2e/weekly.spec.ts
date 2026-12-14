@@ -678,6 +678,75 @@ test("fullscreen denial shows a recoverable message", async ({ page }) => {
     .toBe(true);
 });
 
+test("subject registration gives feedback and can start again from edit mode", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1024, height: 600 });
+  await page.goto("/tablet");
+  await page.getByRole("button", { name: "과목 관리", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "과목 관리" });
+  const name = dialog.getByRole("textbox", { name: "과목 이름" });
+  const add = dialog.getByRole("button", { name: "과목 추가", exact: true });
+  await add.click();
+  await expect(dialog.getByRole("alert")).toContainText("과목 이름");
+  await name.fill("수학");
+  await add.click();
+  await expect(dialog.getByRole("status")).toHaveText("과목을 추가했어요.");
+  const math = dialog.getByRole("button", { name: "수학", exact: true });
+  await math.click();
+  await expect(name).toHaveValue("수학");
+  await dialog.getByRole("button", { name: "새 과목", exact: true }).click();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("");
+  await name.fill("과학");
+  await name.press("Enter");
+  await expect(math).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "과학", exact: true }),
+  ).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "과목 관리", exact: true }).click();
+  await expect(math).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "과학", exact: true }),
+  ).toBeVisible();
+});
+
+test("a placed block can be deleted after confirmation without deleting its template", async ({
+  page,
+}) => {
+  await page.goto("/tablet");
+  await addActivity(page, "독서", 30, 2);
+  await place(page, "독서");
+  await place(page, "독서", "화");
+  const block = page.getByRole("region", { name: "월요일 할 일" });
+  await block.getByRole("button", { name: "독서 시작" }).click();
+  await page.clock.fastForward(60_000);
+  await block.getByRole("button", { name: "완료", exact: true }).click();
+  const clock = block.getByLabel("누적 수행시간");
+  await expect(clock).toHaveText("01:00");
+  const confirmation = page.getByRole("dialog", { name: "블록을 삭제할까요?" });
+  async function requestDelete() {
+    await block.getByRole("button", { name: "독서 더 보기" }).click();
+    await page.getByRole("button", { name: "블록 삭제", exact: true }).click();
+    await expect(confirmation).toBeVisible();
+  }
+  await requestDelete();
+  await confirmation.getByRole("button", { name: "취소", exact: true }).click();
+  await expect(clock).toHaveText("01:00");
+  await expect(page.locator(".count-badge")).toHaveText("0회");
+  await requestDelete();
+  await confirmation.getByRole("button", { name: "삭제", exact: true }).click();
+  await expect(block.getByRole("article")).toHaveCount(0);
+  await expect(page.locator(".count-badge")).toHaveText("1회");
+  await expect(page.locator(".is-today .day-duration")).toHaveText("0분/0분");
+  await page.reload();
+  await expect(
+    page.getByRole("article", { name: "독서 30분 시작 전" }),
+  ).toHaveCount(1);
+  await expect(block.getByRole("article")).toHaveCount(0);
+});
+
 test("a past one-off can be corrected, recolored by subject, and moved to another week's statistics", async ({
   page,
 }) => {
